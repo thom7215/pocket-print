@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>window.APP_VERSION='20261215-160541';</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1b1b1f">
+<title>Print · Pocket Print</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Caveat:wght@600&family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f6,#121214);--card:light-dark(#fff,#1d1d21);--ink:light-dark(#17171a,#ececf0);--mute:light-dark(#62626b,#9a9aa5);--line:light-dark(#dcdce2,#2e2e35);--band:#1b1b1f;--acc:#ff4f2e;--acc2:light-dark(#e23c1c,#ff6d50)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip;padding-bottom:100px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:#fff;padding:16px 16px 20px}
+header .in{max-width:1000px;margin:0 auto}
+.back{color:#c9c9d2;font-size:15px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}
+h1{font:30px/1.05 "Archivo Black",sans-serif;margin:0;flex:1 0 auto}
+#conn{border:0;border-radius:999px;padding:12px 18px;min-height:44px;background:#fff;color:#1b1b1f;font-weight:700;display:flex;align-items:center;gap:8px}
+#conn i{width:10px;height:10px;border-radius:50%;background:#b9b9c2}
+#conn.on i{background:#2bd46b}
+#warn{margin-top:12px;padding:10px 14px;border-radius:10px;background:#ffe9e3;color:#5a1a0c}
+</style>
+<header><div class="in">
+  <a href="printer.html" class="back">← Printer</a>
+  <div class="top"><h1 id="title">Text</h1><button id="conn" type="button"><i></i><b>Connect printer</b></button></div>
+  <div id="warn" hidden></div>
+</div></header>
+
+<style>
+main{max-width:1000px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+@media(min-width:820px){main{grid-template-columns:minmax(0,1fr) 340px;align-items:start}#pv{position:sticky;top:16px;order:2}}
+.paper{background:#cfcfd6;border-radius:14px;padding:14px;display:flex;justify-content:center}
+:root[data-theme=dark] .paper{background:#2a2a30}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .paper{background:#2a2a30}}
+.strip{width:100%;max-width:280px;background:#fff;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+#out{display:block;width:100%;image-rendering:pixelated;max-height:42vh;object-fit:contain;object-position:top}
+@media(min-width:820px){#out{max-height:none}}
+.meta{color:var(--mute);font-size:14px;margin-top:8px;text-align:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.f{margin:0 0 18px}
+.f>label,.f>.lbl{display:block;font-weight:700;margin-bottom:8px}
+textarea,input[type=text]{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);font-size:17px}
+textarea{min-height:130px;resize:vertical}
+select{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);min-height:46px;font-size:16px;width:100%;max-width:320px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:10px 16px;min-height:46px}
+.seg button.on{background:var(--ink);color:var(--bg);font-weight:700}
+.rng{display:flex;align-items:center;gap:12px}
+.rng input{flex:1;accent-color:var(--acc);max-width:360px}
+.rng span{min-width:4.5em;color:var(--mute);font-size:14px}
+.chk{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:16px}
+.chk input{accent-color:var(--acc);width:22px;height:22px}
+.pick{display:block;border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;color:var(--mute);cursor:pointer}
+.pick b{display:block;color:var(--ink);font-size:17px}
+.pick input{display:none}
+details{margin-top:4px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.hint{font-size:14px;color:var(--mute);margin:6px 0 0}
+</style>
+<main>
+  <section id="pv" aria-label="Preview">
+    <div class="paper"><div class="strip"><canvas id="out" width="384" height="100"></canvas></div></div>
+    <p class="meta" id="len"></p>
+  </section>
+
+  <section aria-label="Settings">
+    <div class="card" id="fields"></div>
+    <div class="card" style="margin-top:16px">
+      <details>
+        <summary>Printer settings</summary>
+        <div class="f" style="margin-top:12px"><div class="lbl">Darkness</div><div class="rng"><input type="range" id="s-dark" min="1" max="8"><span id="s-dark-v"></span></div></div>
+        <div class="f"><div class="lbl">Blank paper after printing</div><div class="rng"><input type="range" id="s-feed" min="0" max="200" step="10"><span id="s-feed-v"></span></div><p class="hint">For stickers, 8–12 mm lets the end clear the tear bar.</p></div>
+        <div class="f"><label for="s-proto">Printer type</label><select id="s-proto"><option value="auto">Automatic</option><option value="lx">Funny Print LX (LX-D01…)</option><option value="cat">Cat printer</option><option value="escpos">ESC/POS</option></select></div>
+        <label class="chk"><input type="checkbox" id="s-flip"> Fix scrambled prints</label>
+      </details>
+    </div>
+  </section>
+</main>
+
+<style>
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+.bar .in{max-width:1000px;margin:0 auto;display:flex;gap:12px;align-items:center}
+#status{flex:1;font-size:14px;color:var(--mute)}
+.prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:4px;visibility:hidden}
+.prog.show{visibility:visible}
+.prog i{display:block;height:100%;width:0;background:var(--acc)}
+.copies{display:flex;align-items:center;border:1px solid var(--line);border-radius:999px}
+.copies button{border:0;background:transparent;width:44px;height:44px;font-size:20px}
+.copies b{min-width:2.2em;text-align:center}
+#print{border:0;background:var(--acc);color:#fff;font-weight:700;font-size:18px;padding:12px 28px;border-radius:999px;min-height:48px}
+#print:disabled{opacity:.45;cursor:default}
+</style>
+<div class="bar"><div class="in">
+  <div id="status"><span id="stext">Not connected</span><div class="prog" id="prog"><i></i></div></div>
+  <div class="copies" aria-label="Copies"><button type="button" id="cminus" aria-label="Fewer copies">−</button><b id="ccount">1</b><button type="button" id="cplus" aria-label="More copies">+</button></div>
+  <button id="print" type="button">Print</button>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="blocks.js?v=20261215-160541"></script>
+<script src="printer.js?v=20261215-160541"></script>
+<script>
+{
+const B = window.Blocks, P = window.ThermalPrinter, W = B.W;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const TYPES = {text: 'Text', image: 'Image', qr: 'QR code'};
+const type = TYPES[new URLSearchParams(location.search).get('type')] ? new URLSearchParams(location.search).get('type') : 'text';
+document.title = `${TYPES[type]} · Pocket Print`;
+$('#title').textContent = TYPES[type];
+
+/* ---------- state (remembered per item type) ---------- */
+const KEY = 'pp-make-' + type;
+const START = {
+  text: {...B.DEFAULTS.text(), text: 'Hello from my little printer!', size: 40, align: 'center', bold: true},
+  image: {...B.DEFAULTS.image()},
+  qr: {...B.DEFAULTS.qr(), caption: '', capSize: 26}
+};
+let item = {...START[type]};
+try { Object.assign(item, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {}
+item.id = 'make-' + type; item.type = type;
+let settings = {darkness: 4, feed: 80, flip: false, proto: 'auto'};
+try { Object.assign(settings, JSON.parse(localStorage.getItem('pp-settings')) || {}); } catch (e) {}
+function save() {
+  try { localStorage.setItem('pp-settings', JSON.stringify(settings)); } catch (e) {}
+  try { localStorage.setItem(KEY, JSON.stringify(item)); }
+  catch (e) { try { localStorage.setItem(KEY, JSON.stringify({...item, src: ''})); } catch (e2) {} }
+}
+
+/* ---------- fields ---------- */
+const seg = (k, opts) => `<span class="seg" data-k="${k}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${String(item[k]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</span>`;
+const rng = (k, min, max, step, fmt) => `<div class="rng"><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${esc(item[k])}"><span data-show="${k}">${fmt ? fmt(item[k]) : esc(item[k])}</span></div>`;
+const chk = (k, lbl) => `<label class="chk"><input type="checkbox" data-k="${k}" ${item[k] ? 'checked' : ''}> ${lbl}</label>`;
+const FMT = {size: v => v + ' px', scale: v => v + '%', bright: v => (v > 0 ? '+' : '') + v, contrast: v => (v > 0 ? '+' : '') + v, capSize: v => v + ' px', qrsize: v => v + '%'};
+
+const FIELDS = {
+  text: () => `
+    <div class="f"><label for="t-text">Your text</label><textarea id="t-text" data-k="text" placeholder="Type something…">${esc(item.text)}</textarea></div>
+    <div class="f"><label for="t-font">Font</label><select id="t-font" data-k="font">${B.FONTS.map(([f, l]) => `<option value="${f}" ${item.font === f ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="f"><div class="lbl">Size</div>${rng('size', 14, 140, 1, FMT.size)}</div>
+    <div class="f"><div class="lbl">Alignment</div>${seg('align', [['left','Left'],['center','Center'],['right','Right']])}</div>
+    <div class="f">${chk('bold', 'Bold')}${chk('invert', 'White text on black')}${chk('sideways', 'Sideways banner (prints along the paper)')}</div>`,
+  image: () => `
+    <div class="f"><label class="pick"><b>${item.src ? 'Change picture' : 'Choose a picture'}</b>Photos, drawings or logos<input type="file" accept="image/*" data-k="file"></label></div>
+    <div class="f"><div class="lbl">Style</div>${seg('dither', [['floyd','Photo'],['atkinson','Crisp photo'],['threshold','Drawing / logo']])}</div>
+    <div class="f"><div class="lbl">Width</div>${rng('scale', 20, 100, 1, FMT.scale)}</div>
+    <div class="f"><div class="lbl">Brightness</div>${rng('bright', -100, 100, 1, FMT.bright)}</div>
+    <div class="f"><div class="lbl">Contrast</div>${rng('contrast', -50, 100, 1, FMT.contrast)}</div>
+    <div class="f"><div class="lbl">Rotate</div>${seg('rotate', [[0,'0°'],[90,'90°'],[180,'180°'],[270,'270°']])}</div>
+    <div class="f">${chk('invert', 'Invert (swap black and white)')}</div>`,
+  qr: () => `
+    <div class="f"><label for="q-text">Link or text</label><input type="text" id="q-text" data-k="text" value="${esc(item.text)}" placeholder="https://…" autocomplete="off"></div>
+    <div class="f"><div class="lbl">Size</div>${rng('size', 30, 100, 1, FMT.qrsize)}</div>
+    <div class="f"><label for="q-cap">Label under the code <span style="font-weight:400;color:var(--mute)">(optional)</span></label><input type="text" id="q-cap" data-k="caption" value="${esc(item.caption)}" placeholder="e.g. Scan for our Wi-Fi"></div>
+    <div class="f" id="capsize" ${item.caption ? '' : 'hidden'}><div class="lbl">Label size</div>${rng('capSize', 14, 60, 1, FMT.capSize)}</div>
+    ${window.qrcode ? '' : '<p class="hint">QR codes need an internet connection the first time this page loads.</p>'}`
+};
+function renderFields() { $('#fields').innerHTML = FIELDS[type](); }
+
+$('#fields').addEventListener('input', e => {
+  const el = e.target, k = el.dataset.k; if (!k || k === 'file') return;
+  item[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? Number(el.value) : el.value;
+  const show = $(`[data-show="${k}"]`); if (show) show.textContent = FMT[k === 'size' && type === 'qr' ? 'qrsize' : k] ? FMT[k === 'size' && type === 'qr' ? 'qrsize' : k](item[k]) : item[k];
+  if (k === 'caption') $('#capsize').hidden = !item.caption;
+  save(); draw();
+});
+$('#fields').addEventListener('change', async e => {
+  const el = e.target; if (el.dataset.k !== 'file' || !el.files[0]) return;
+  try { item.src = await B.shrink(el.files[0]); } catch (err) { setStatus("Couldn't open that picture."); return; }
+  save(); renderFields(); draw();
+});
+$('#fields').addEventListener('click', e => {
+  const b = e.target.closest('.seg button'); if (!b) return;
+  const k = b.closest('.seg').dataset.k, v = b.dataset.v;
+  item[k] = isNaN(v) ? v : Number(v);
+  for (const x of b.parentNode.children) x.classList.toggle('on', x === b);
+  save(); draw();
+});
+
+/* ---------- preview ---------- */
+function blocksFor() {
+  if (type === 'qr' && item.caption) return [item, {type: 'space', h: 6}, {id: 'make-cap', type: 'text', text: item.caption, size: item.capSize, font: 'DM Sans', bold: true, align: 'center'}];
+  return [item];
+}
+let job = 0, printable = null;
+B.onImageLoad = () => draw();
+function draw() {
+  cancelAnimationFrame(job);
+  job = requestAnimationFrame(() => {
+    printable = B.compose(blocksFor());
+    const o = $('#out'); o.width = W; o.height = printable.height; o.getContext('2d').drawImage(printable, 0, 0);
+    $('#len').textContent = `About ${Math.round(printable.height / 8)} mm long`;
+  });
+}
+
+/* ---------- printer settings ---------- */
+const sd = $('#s-dark'), sf = $('#s-feed');
+function showSettings() { sd.value = settings.darkness; sf.value = settings.feed; $('#s-flip').checked = settings.flip; $('#s-proto').value = settings.proto; $('#s-dark-v').textContent = settings.darkness + ' / 8'; $('#s-feed-v').textContent = Math.round(settings.feed / 8) + ' mm'; }
+sd.addEventListener('input', () => { settings.darkness = +sd.value; showSettings(); save(); });
+sf.addEventListener('input', () => { settings.feed = +sf.value; showSettings(); save(); });
+$('#s-flip').addEventListener('change', e => { settings.flip = e.target.checked; save(); });
+$('#s-proto').addEventListener('change', e => { settings.proto = e.target.value; save(); if (P.connected) { P.disconnect(); setStatus('Printer type changed: tap Connect again'); } });
+
+let copies = 1;
+const showCopies = () => { $('#ccount').textContent = copies; };
+$('#cminus').addEventListener('click', () => { copies = Math.max(1, copies - 1); showCopies(); });
+$('#cplus').addEventListener('click', () => { copies = Math.min(20, copies + 1); showCopies(); });
+
+/* ---------- printer ---------- */
+const btn = $('#conn');
+function setStatus(t) { $('#stext').textContent = t; }
+const label = on => { btn.classList.toggle('on', on); btn.querySelector('b').textContent = on ? (P.name || 'Printer') : (P.lastName ? `Reconnect ${P.lastName}` : 'Connect printer'); };
+P.on('status', setStatus);
+P.on('connection', label);
+P.on('progress', v => { const p = $('#prog'); p.classList.toggle('show', v > 0 && v < 1); p.querySelector('i').style.width = (v * 100).toFixed(1) + '%'; });
+if (!P.supported) { const w = $('#warn'); w.hidden = false; w.textContent = /iPhone|iPad/.test(navigator.userAgent) ? "iPhone browsers can't use Bluetooth printers. Use Chrome on Android, or the Bluefy browser." : "This browser can't use Bluetooth. Open this page in Chrome."; }
+async function connect() { try { await P.connect({proto: settings.proto}); } catch (e) { setStatus(e.message || 'Could not connect'); } }
+btn.addEventListener('click', () => P.connected ? P.disconnect() : connect());
+
+$('#print').addEventListener('click', async () => {
+  if (P.busy) return;
+  if (type === 'image' && !item.src) { setStatus('Choose a picture first.'); return; }
+  if (!P.connected) { await connect(); if (!P.connected) return; }
+  const b = $('#print'); b.disabled = true;
+  try {
+    const c = B.compose(blocksFor());
+    for (let k = 1; k <= copies; k++) {
+      setStatus(copies > 1 ? `Printing ${k} of ${copies}…` : 'Printing…');
+      await P.print(c, {darkness: settings.darkness, feed: settings.feed, flip: settings.flip});
+      if (k < copies) await sleep(600);
+    }
+    setStatus(`Printed ${copies > 1 ? copies + '× ' : ''}✓ · ${P.name || 'printer'}`);
+  } catch (e) { setStatus('Print failed: ' + (e.message || e)); }
+  finally { b.disabled = false; }
+});
+
+renderFields(); showSettings(); draw();
+if (document.fonts) { document.fonts.ready.then(draw); B.FONTS.forEach(([f]) => document.fonts.load(`700 32px "${f}"`).then(draw).catch(() => {})); }
+label(false);
+if (P.supported && P.lastName) P.reconnect({proto: settings.proto}).then(r => { if (r === 'needs-tap') setStatus(`Tap “Reconnect ${P.lastName}” to connect`); });
+}
+</script>
+<script>
+/* auto-update: if a newer version is online, load it (once per version) instead of a cached copy */
+(function(){try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(n){n=(n||'').trim();if(!n||n===window.APP_VERSION)return;var k='upd-'+n+location.pathname;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1')}catch(e){}var u=new URL(location.href);u.searchParams.set('v',n);location.replace(u.toString())}).catch(function(){})}catch(e){}})();
+</script>
+</body>
+</html>

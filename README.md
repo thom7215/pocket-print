@@ -7,7 +7,9 @@ Build a print from blocks (text, pictures, QR codes, lines, spacing), preview it
 ## Pages
 
 - `index.html`: start menu, pick **Printer** or **Token Printer**
-- `printer.html`: build and print notes, lists, pictures, QR codes
+- `printer.html`: pick **Text**, **Image** or **QR code**
+- `make.html?type=text|image|qr`: settings, preview and print for that item
+- `compose.html`: combine several items in one print
 - `tokens.html`: Token Printer
 - `life.html`: Game mode (life counter + voice token printing)
 
@@ -21,7 +23,7 @@ Build a print from blocks (text, pictures, QR codes, lines, spacing), preview it
 
 `life.html` (the **Game mode** button in the Token Printer) is a life counter for 1–4 players with a starting life of your choice. Tap the right side of a counter to gain life, the left side to lose it, or hold to change it quickly; ⟳ turns a counter toward its player. Hold the mic in the middle and say a token: the matching cards pop up, swipe to browse, and tap **Print**. The gear holds game setup, the printer connection, and the default print settings for game mode. Life totals are kept if the page reloads, and the screen stays on during a game.
 
-Shared code: `printer.js` (Bluetooth printing), `tokenkit.js` (Scryfall search, speech parsing, push-to-talk, token rendering).
+Shared code: `printer.js` (Bluetooth printing), `blocks.js` (drawing text, images and QR codes), `tokenkit.js` (Scryfall search, speech parsing, push-to-talk, token rendering).
 
 ## Use it
 

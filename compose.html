@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>window.APP_VERSION='20261215-160541';</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1b1b1f">
+<title>Combine · Pocket Print</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Caveat:wght@600&family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f6,#121214);--card:light-dark(#fff,#1d1d21);--ink:light-dark(#17171a,#ececf0);--mute:light-dark(#62626b,#9a9aa5);--line:light-dark(#dcdce2,#2e2e35);--band:#1b1b1f;--acc:#ff4f2e;--acc2:light-dark(#e23c1c,#ff6d50)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:#fff;padding:18px 16px}
+header .in{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font:28px/1.05 "Archivo Black",sans-serif;margin:0;flex:1}
+header h1 span{color:var(--acc)}
+#conn{border:0;border-radius:999px;padding:12px 18px;min-height:44px;background:#fff;color:#1b1b1f;font-weight:700;display:flex;align-items:center;gap:8px}
+#conn i{width:10px;height:10px;border-radius:50%;background:#b9b9c2;display:inline-block}
+#conn.on i{background:#2bd46b}
+#warn{display:none;max-width:1100px;margin:14px auto 0;padding:12px 16px;border-radius:12px;background:#ffe9e3;color:#5a1a0c}
+#warn.show{display:block}
+</style>
+<header><div class="in">
+  <h1>Pocket<span>Print</span></h1>
+  <a href="printer.html" style="color:#c9c9d2;font-size:15px">← Printer</a>
+  <button id="conn" type="button"><i></i><b>Connect printer</b></button>
+</div>
+<div id="warn"></div>
+</header>
+
+<style>
+main{max-width:1100px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+@media(min-width:820px){main{grid-template-columns:minmax(0,1fr) 340px;align-items:start}#pv{position:sticky;top:16px}}
+#pv{order:-1}
+@media(min-width:820px){#pv{order:1}}
+.paper{background:#cfcfd6;border-radius:14px;padding:16px;display:flex;justify-content:center}
+@media(prefers-color-scheme:dark){.paper{background:#2a2a30}}
+:root[data-theme=light] .paper{background:#cfcfd6}:root[data-theme=dark] .paper{background:#2a2a30}
+.strip{width:100%;max-width:300px;background:#fff;box-shadow:0 6px 18px rgba(0,0,0,.18);padding:0;position:relative}
+.strip::after{content:"";position:absolute;left:0;right:0;bottom:-8px;height:8px;background:linear-gradient(-45deg,transparent 6px,#fff 0) 0 0/12px 8px,linear-gradient(45deg,transparent 6px,#fff 0) 0 0/12px 8px}
+#out{display:block;width:100%;image-rendering:pixelated;max-height:60vh;object-fit:contain;object-position:top}
+@media(min-width:820px){#out{max-height:none}}
+.meta{display:flex;justify-content:space-between;color:var(--mute);font-size:14px;margin-top:14px;gap:8px;flex-wrap:wrap}
+.meta a{color:var(--acc2)}
+</style>
+<main>
+<section id="pv" aria-label="Preview">
+  <div class="paper"><div class="strip"><canvas id="out" width="384" height="100"></canvas></div></div>
+  <div class="meta"><span id="len">—</span><a href="#" id="dl">Save as image</a></div>
+</section>
+
+<style>
+.adds{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.adds button{border:2px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px;min-height:44px;font-weight:700}
+.adds button:hover{border-color:var(--acc)}
+.blk{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.bh{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.bh b{flex:1;font-size:14px;color:var(--mute)}
+.bh button{border:0;background:transparent;width:40px;height:40px;border-radius:8px;font-size:18px;color:var(--mute)}
+.bh button:hover{background:var(--bg);color:var(--ink)}
+textarea{width:100%;min-height:84px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font-size:16px;resize:vertical}
+input[type=text]{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font-size:16px}
+.row{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:10px;align-items:center}
+.row label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+select{border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);min-height:40px;font-size:16px}
+input[type=range]{accent-color:var(--acc);width:120px}
+input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:6px 12px;min-height:40px}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.pick{display:block;border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--mute)}
+.pick input{display:block;margin:8px auto 0;max-width:100%}
+h2{font-size:18px;margin:26px 0 10px}
+.set{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 14px}
+.set .row{margin:10px 0}
+.hint{font-size:14px;color:var(--mute);margin:6px 0 0}
+</style>
+<section aria-label="Editor">
+  <div class="adds">
+    <button type="button" data-add="text">+ Text</button>
+    <button type="button" data-add="image">+ Image</button>
+    <button type="button" data-add="qr">+ QR code</button>
+    <button type="button" data-add="line">+ Line</button>
+    <button type="button" data-add="space">+ Space</button>
+  </div>
+  <div id="blocks"></div>
+
+  <h2>Printer settings</h2>
+  <div class="set">
+    <div class="row"><label>Darkness <input type="range" id="s-dark" min="1" max="8" step="1"></label><span id="s-dark-v"></span></div>
+    <div class="row"><label>Blank paper after print <input type="range" id="s-feed" min="0" max="200" step="10"></label><span id="s-feed-v"></span></div>
+    <div class="row"><label>Printer type <select id="s-proto"><option value="auto">Automatic</option><option value="lx">Funny Print LX (LX-D01…)</option><option value="cat">Cat printer</option><option value="escpos">ESC/POS</option></select></label></div>
+    <p class="hint" id="autohint" hidden>To reconnect automatically when the app opens: in Chrome on your phone, go to <b>chrome://flags</b>, turn on <b>Experimental Web Platform features</b> and <b>Use the new permissions backend for Web Bluetooth</b>, then restart Chrome and connect once more.</p>
+    <div class="row"><label><input type="checkbox" id="s-flip"> Fix scrambled prints (flip bit order)</label></div>
+    <div id="infobox" hidden>
+      <p class="hint" style="margin-top:10px">Printer details (tap Copy and send these to whoever is helping you):</p>
+      <pre id="info" style="font:13px/1.4 'DM Mono',monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0"></pre>
+      <button type="button" id="copyinfo" style="border:2px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px;min-height:44px;font-weight:700">Copy</button>
+    </div>
+    <div class="row"><button type="button" id="test" class="adds" style="all:unset;cursor:pointer;color:var(--acc2);font-weight:700;padding:8px 0">Print a test pattern</button></div>
+    <p class="hint">Stickers: set about 8–12 mm of blank paper so the last line clears the tear bar. If prints come out faint, raise darkness; if they smudge or the printer stalls, lower it.</p>
+  </div>
+</section>
+</main>
+
+<style>
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+.bar .in{max-width:1100px;margin:0 auto;display:flex;gap:12px;align-items:center}
+#status{flex:1;font-size:14px;color:var(--mute)}
+.prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:4px;display:none}
+.prog.show{display:block}
+.prog i{display:block;height:100%;width:0;background:var(--acc)}
+#print{border:0;background:var(--acc);color:#fff;font-weight:700;font-size:18px;padding:12px 28px;border-radius:999px;min-height:48px}
+#print:disabled{opacity:.45;cursor:default}
+</style>
+<div class="bar"><div class="in">
+  <div id="status">Not connected<div class="prog" id="prog"><i></i></div></div>
+  <button id="print" type="button">Print</button>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="blocks.js?v=20261215-160541"></script>
+<script src="printer.js?v=20261215-160541"></script>
+<script>
+{
+const W = 384, BYTES = W / 8;
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 9);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const ENERGY = [6000, 9000, 12000, 16000, 21000, 28000, 38000, 50000];
+
+const {FONTS, DEFAULTS, shrink, mk, threshold} = window.Blocks;
+const compose = (list = blocks) => window.Blocks.compose(list);
+window.Blocks.onImageLoad = () => draw();
+let blocks, settings;
+try { blocks = JSON.parse(localStorage.getItem('pp-blocks')); settings = JSON.parse(localStorage.getItem('pp-settings')); } catch (e) {}
+if (!Array.isArray(blocks) || !blocks.length) blocks = [
+  {...DEFAULTS.text(), id:uid(), text:'To do today', size:44, font:'Archivo Black', align:'center'},
+  {...DEFAULTS.line(), id:uid()},
+  {...DEFAULTS.text(), id:uid(), text:'☐ water the plants\n☐ call grandma\n☐ buy coffee', size:30}
+];
+settings = Object.assign({darkness:4, feed:80, flip:false, proto:'auto'}, settings || {});
+
+function save() {
+  try {
+    localStorage.setItem('pp-settings', JSON.stringify(settings));
+    try { localStorage.setItem('pp-blocks', JSON.stringify(blocks)); }
+    catch (e) { localStorage.setItem('pp-blocks', JSON.stringify(blocks.map(b => b.type === 'image' ? {...b, src:''} : b))); }
+  } catch (e) {}
+}
+
+let job = 0;
+function draw() {
+  cancelAnimationFrame(job);
+  job = requestAnimationFrame(() => {
+    const c = compose(), o = $('#out');
+    o.width = W; o.height = c.height; o.getContext('2d').drawImage(c, 0, 0);
+    $('#len').textContent = `${W} × ${c.height} dots · about ${Math.round(c.height / 8)} mm long`;
+  });
+}
+
+/* ---------- editor ---------- */
+const NAMES = {text:'Text', image:'Image', qr:'QR code', line:'Line', space:'Space'};
+const seg = (b, k, opts) => `<span class="seg">${opts.map(([v, l]) => `<button type="button" data-id="${b.id}" data-k="${k}" data-v="${v}" class="${String(b[k]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</span>`;
+const rng = (b, k, lbl, min, max, step = 1) => `<label>${lbl} <input type="range" data-id="${b.id}" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${esc(b[k])}"></label>`;
+const chk = (b, k, lbl) => `<label><input type="checkbox" data-id="${b.id}" data-k="${k}" ${b[k] ? 'checked' : ''}> ${lbl}</label>`;
+
+function fields(b) {
+  if (b.type === 'text') return `
+    <textarea data-id="${b.id}" data-k="text" placeholder="Type something…">${esc(b.text)}</textarea>
+    <div class="row"><select data-id="${b.id}" data-k="font" aria-label="Font">${FONTS.map(([f, l]) => `<option value="${f}" ${b.font === f ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    ${seg(b, 'align', [['left','Left'],['center','Center'],['right','Right']])}</div>
+    <div class="row">${rng(b, 'size', 'Size', 14, 140)}${chk(b, 'bold', 'Bold')}${chk(b, 'invert', 'White on black')}${chk(b, 'sideways', 'Sideways banner')}</div>`;
+  if (b.type === 'image') return `
+    <label class="pick">${b.src ? 'Change picture' : 'Choose a picture'}<input type="file" accept="image/*" data-id="${b.id}" data-k="file"></label>
+    <div class="row">${seg(b, 'dither', [['floyd','Photo'],['atkinson','Crisp photo'],['threshold','Drawing / logo']])}</div>
+    <div class="row">${rng(b, 'scale', 'Width', 20, 100)}${rng(b, 'bright', 'Brightness', -100, 100)}${rng(b, 'contrast', 'Contrast', -50, 100)}</div>
+    <div class="row">${seg(b, 'rotate', [[0,'0°'],[90,'90°'],[180,'180°'],[270,'270°']])}${chk(b, 'invert', 'Invert')}</div>`;
+  if (b.type === 'qr') return `<input type="text" data-id="${b.id}" data-k="text" value="${esc(b.text)}" placeholder="Link or text"><div class="row">${rng(b, 'size', 'Size', 30, 100)}</div>`;
+  if (b.type === 'line') return `<div class="row">${seg(b, 'style', [['solid','Solid'],['dashed','Dashed'],['dotted','Dotted']])}${rng(b, 'thick', 'Thickness', 1, 12)}</div>`;
+  if (b.type === 'space') return `<div class="row">${rng(b, 'h', 'Height', 8, 200, 4)}</div>`;
+  return '';
+}
+
+function editor() {
+  $('#blocks').innerHTML = blocks.map((b, i) => `
+    <div class="blk"><div class="bh"><b>${NAMES[b.type]}</b>
+      <button type="button" data-act="up" data-id="${b.id}" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button>
+      <button type="button" data-act="down" data-id="${b.id}" aria-label="Move down" ${i < blocks.length - 1 ? '' : 'disabled'}>↓</button>
+      <button type="button" data-act="del" data-id="${b.id}" aria-label="Remove">✕</button></div>
+      ${fields(b)}</div>`).join('') || `<p class="hint">Nothing here yet. Add some text or a picture above.</p>`;
+}
+
+const find = id => blocks.find(b => b.id === id);
+$('#blocks').addEventListener('input', e => {
+  const el = e.target, b = find(el.dataset.id), k = el.dataset.k;
+  if (!b || !k || k === 'file') return;
+  b[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? Number(el.value) : el.value;
+  save(); draw();
+});
+$('#blocks').addEventListener('change', async e => {
+  const el = e.target; if (el.dataset.k !== 'file' || !el.files[0]) return;
+  const b = find(el.dataset.id);
+  try { b.src = await shrink(el.files[0]); } catch (err) { setStatus("Couldn't open that picture."); return; }
+  save(); editor(); draw();
+});
+$('#blocks').addEventListener('click', e => {
+  const el = e.target.closest('button'); if (!el) return;
+  const b = find(el.dataset.id); if (!b) return;
+  if (el.dataset.v !== undefined) { const v = el.dataset.v; b[el.dataset.k] = isNaN(v) ? v : Number(v); }
+  const i = blocks.indexOf(b), a = el.dataset.act;
+  if (a === 'del') blocks.splice(i, 1);
+  if (a === 'up' && i > 0) [blocks[i - 1], blocks[i]] = [blocks[i], blocks[i - 1]];
+  if (a === 'down' && i < blocks.length - 1) [blocks[i + 1], blocks[i]] = [blocks[i], blocks[i + 1]];
+  save(); editor(); draw();
+});
+document.querySelector('.adds').addEventListener('click', e => {
+  const t = e.target.closest('[data-add]')?.dataset.add; if (!t) return;
+  blocks.push({...DEFAULTS[t](), id:uid()}); save(); editor(); draw();
+  const all = document.querySelectorAll('.blk'); all[all.length - 1]?.scrollIntoView({behavior:'smooth', block:'center'});
+});
+
+/* settings */
+const sd = $('#s-dark'), sf = $('#s-feed'), sx = $('#s-flip');
+function showSettings() { sd.value = settings.darkness; sf.value = settings.feed; sx.checked = settings.flip; $('#s-dark-v').textContent = settings.darkness + ' / 8'; $('#s-feed-v').textContent = Math.round(settings.feed / 8) + ' mm'; }
+sd.addEventListener('input', () => { settings.darkness = Number(sd.value); showSettings(); save(); });
+sf.addEventListener('input', () => { settings.feed = Number(sf.value); showSettings(); save(); });
+sx.addEventListener('change', () => { settings.flip = sx.checked; save(); });
+const sp = $('#s-proto'); sp.value = settings.proto;
+sp.addEventListener('change', () => { settings.proto = sp.value; save(); if (P.connected) { P.disconnect(); setStatus('Printer type changed: tap Connect again'); } });
+$('#copyinfo').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#info').textContent); $('#copyinfo').textContent = 'Copied ✓'; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($('#info')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('#copyinfo').textContent = 'Selected: long-press to copy'; }
+});
+
+$('#dl').addEventListener('click', e => {
+  e.preventDefault();
+  const a = document.createElement('a'); a.href = $('#out').toDataURL('image/png'); a.download = 'pocket-print.png'; a.click();
+});
+
+/* ---------- printer (shared code in printer.js) ---------- */
+const P = window.ThermalPrinter, btn = $('#conn');
+function setStatus(t) { $('#status').firstChild.textContent = t; }
+const label = on => { btn.classList.toggle('on', on); btn.querySelector('b').textContent = on ? (P.name || 'Printer') : (P.lastName ? `Reconnect ${P.lastName}` : 'Connect printer'); };
+P.on('status', setStatus);
+P.on('connection', label);
+P.on('progress', v => { const bar = $('#prog'), fill = bar.querySelector('i'); bar.classList.toggle('show', v > 0 && v < 1); fill.style.width = (v * 100).toFixed(1) + '%'; });
+if (!P.supported) {
+  const w = $('#warn'); w.classList.add('show');
+  w.textContent = /iPhone|iPad/.test(navigator.userAgent)
+    ? "iPhone and iPad browsers can't use Bluetooth printers. Open this page in the free Bluefy browser app instead, or use Chrome on Android or a computer."
+    : (location.protocol === 'https:' || location.hostname === 'localhost')
+      ? "This browser can't reach Bluetooth. Open this page in Chrome (Android, Windows, Mac) or Edge."
+      : "Bluetooth only works when this page is opened from an https:// address. Open the GitHub Pages link in Chrome.";
+}
+function showInfo() { if (P.info) { $('#info').textContent = P.info; $('#infobox').hidden = false; } }
+async function connect() {
+  try { await P.connect({proto: settings.proto}); } catch (e) { setStatus(e.message || 'Could not connect'); }
+  showInfo();
+}
+btn.addEventListener('click', () => P.connected ? P.disconnect() : connect());
+
+let busy = false;
+async function doPrint(canvas) {
+  if (busy) return;
+  if (!P.connected) { await connect(); if (!P.connected) return; }
+  busy = true; $('#print').disabled = true;
+  try { setStatus('Printing…'); await P.print(canvas, {darkness: settings.darkness, feed: settings.feed, flip: settings.flip}); setStatus(`Printed ✓ · ${P.name || 'printer'}`); }
+  catch (e) { setStatus('Print failed: ' + (e.message || e)); }
+  finally { busy = false; $('#print').disabled = false; }
+}
+$('#print').addEventListener('click', () => doPrint(compose()));
+
+// Reconnect to the last printer when the app opens
+label(false);
+$('#autohint').hidden = !P.supported || P.canAutoReconnect;
+if (P.supported && P.lastName) P.reconnect({proto: settings.proto}).then(r => { showInfo(); if (r === 'needs-tap') setStatus(`Tap “Reconnect ${P.lastName}” to connect`); });
+
+$('#test').addEventListener('click', () => {
+  const t = mk(W, 120), x = t.getContext('2d');
+  x.fillStyle = '#000';
+  for (let i = 0; i < 12; i++) x.fillRect(i * 32, 0, 16, 16);
+  for (let i = 0; i < 8; i++) x.fillRect(0, 24 + i * 4, W >> (i % 3), 2);
+  x.font = '700 40px "DM Sans", sans-serif'; x.textAlign = 'center'; x.fillText('TEST ← →', W / 2, 100);
+  doPrint(threshold(t));
+});
+
+showSettings(); editor(); draw();
+document.fonts && document.fonts.ready.then(draw);
+FONTS.forEach(([f]) => document.fonts && document.fonts.load(`700 32px "${f}"`).then(draw).catch(() => {}));
+}
+</script>
+<script>
+/* auto-update: if a newer version is online, load it (once per version) instead of a cached copy */
+(function(){try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(n){n=(n||'').trim();if(!n||n===window.APP_VERSION)return;var k='upd-'+n+location.pathname;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1')}catch(e){}var u=new URL(location.href);u.searchParams.set('v',n);location.replace(u.toString())}).catch(function(){})}catch(e){}})();
+</script>
+</body>
+</html>
