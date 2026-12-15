@@ -1,0 +1,218 @@
+/* ThermalPrinter: talks to cheap 57mm Bluetooth thermal printers from Chrome (Web Bluetooth).
+ * Supports: Funny Print LX family (LX-D01…), classic "cat printers" (GB0x/MX0x…), generic ESC/POS.
+ * Funny Print LX protocol details from Dejniel/TiMini-Print (Apache-2.0).
+ *
+ * Usage:
+ *   ThermalPrinter.on('status', text => …); ThermalPrinter.on('progress', fraction => …);
+ *   await ThermalPrinter.connect({proto:'auto'});
+ *   await ThermalPrinter.print(canvas384wide, {darkness:4, feed:80, flip:false});
+ */
+window.ThermalPrinter = (() => {
+  const W = 384, BYTES = 48;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const SERVICES = [0xffe6, 0xffe5, 0xae30, 0xaf30, 0xae00, 0xae3a, 0xff00, 0xff10, 0xffe0, 0xfff0, 0xfee7, 0x18f0, 0xabf0, 0xff80,
+    '49535343-fe7d-4ae5-8fa9-9fafd205e455', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '0000ae3b-0000-1000-8000-00805f9b34fb',
+    '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
+  const ENERGY = [6000, 9000, 12000, 16000, 21000, 28000, 38000, 50000];
+  const handlers = {status: [], progress: [], connection: []};
+  const emit = (ev, v) => handlers[ev].forEach(f => { try { f(v); } catch (e) {} });
+
+  let dev = null, tx = null, proto = null, paused = false, chunk = 120, busy = false, info = '';
+
+  async function write(bytes) {
+    if (tx.properties.writeWithoutResponse) await tx.writeValueWithoutResponse(bytes);
+    else await tx.writeValue(bytes);
+  }
+
+  /* ---------- 1-bit rows ---------- */
+  function rows(canvas, msbFirst) {
+    const h = canvas.height, d = canvas.getContext('2d').getImageData(0, 0, W, h).data, out = new Uint8Array(h * BYTES);
+    for (let y = 0; y < h; y++) for (let x = 0; x < W; x++)
+      if (d[(y * W + x) * 4] < 128) out[y * BYTES + (x >> 3)] |= msbFirst ? 0x80 >> (x & 7) : 1 << (x & 7);
+    return out;
+  }
+
+  /* ---------- cat printer ---------- */
+  const CRC = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) { let c = i; for (let j = 0; j < 8; j++) c = c & 0x80 ? ((c << 1) ^ 0x07) & 255 : (c << 1) & 255; CRC[i] = c; }
+  const crc8 = d => { let c = 0; for (const b of d) c = CRC[(c ^ b) & 255]; return c; };
+  const pkt = (cmd, d) => [0x51, 0x78, cmd, 0x00, d.length & 255, d.length >> 8, ...d, crc8(d), 0xFF];
+  function catJob(canvas, o) {
+    const e = ENERGY[o.darkness - 1] || 16000, out = [], put = a => { for (const v of a) out.push(v); };
+    put(pkt(0xA3, [0])); put(pkt(0xA4, [0x33])); put(pkt(0xAF, [e & 255, e >> 8])); put(pkt(0xBE, [0]));
+    put(pkt(0xA6, [0xAA,0x55,0x17,0x38,0x44,0x5F,0x5F,0x5F,0x44,0x38,0x2C]));
+    const r = rows(canvas, o.flip);
+    for (let y = 0; y < canvas.height; y++) put(pkt(0xA2, Array.from(r.subarray(y * BYTES, y * BYTES + BYTES))));
+    if (o.feed) put(pkt(0xA1, [o.feed & 255, o.feed >> 8]));
+    put(pkt(0xA6, [0xAA,0x55,0x17,0,0,0,0,0,0,0,0x17])); put(pkt(0xA3, [0]));
+    return Uint8Array.from(out);
+  }
+
+  /* ---------- ESC/POS ---------- */
+  function escposJob(canvas, o) {
+    const out = [0x1B, 0x40], h = canvas.height, r = rows(canvas, !o.flip);
+    for (let y0 = 0; y0 < h; y0 += 128) {
+      const n = Math.min(128, h - y0);
+      out.push(0x1D, 0x76, 0x30, 0x00, BYTES, 0, n & 255, n >> 8);
+      for (const v of r.subarray(y0 * BYTES, (y0 + n) * BYTES)) out.push(v);
+    }
+    let f = o.feed; while (f > 0) { const s = Math.min(255, f); out.push(0x1B, 0x4A, s); f -= s; }
+    return Uint8Array.from(out);
+  }
+
+  async function stream(data) {
+    let i = 0;
+    while (i < data.length) {
+      if (!tx) throw new Error('Printer disconnected');
+      while (paused) await sleep(20);
+      const part = data.slice(i, i + chunk);
+      try { await write(part); } catch (e) { if (chunk > 20) { chunk = 20; continue; } throw e; }
+      i += part.length; emit('progress', i / data.length);
+      await sleep(Math.max(2, Math.round(part.length / 12)));
+    }
+  }
+
+  /* ---------- Funny Print LX ---------- */
+  let lxRetry = [], lxDelay = 20, lxReady = false, lxDark = false;
+  const lxWaiters = [];
+  const crc16 = d => { let c = 0; for (const v of d) { c ^= v << 8; for (let i = 0; i < 8; i++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; } return c; };
+  function lxNotify(v) {
+    if (v[0] === 0x5A) {
+      if (v[1] === 0x05 && v.length >= 4) lxRetry.push((v[2] << 8) | v[3]);
+      if (v[1] === 0x07 && v.length >= 3) lxDelay = Math.min(500, v[2]);
+      if (v[1] === 0x06) lxReady = true;
+    }
+    for (const w of [...lxWaiters]) if (w.match(v)) { lxWaiters.splice(lxWaiters.indexOf(w), 1); w.res(v); }
+  }
+  function lxWait(match, ms = 10000) {
+    return new Promise((res, rej) => {
+      const w = {match, res}; lxWaiters.push(w);
+      setTimeout(() => { const i = lxWaiters.indexOf(w); if (i >= 0) { lxWaiters.splice(i, 1); rej(new Error("The printer didn't answer")); } }, ms);
+    });
+  }
+  async function lxQuery(bytes, match, ms) { const p = lxWait(match, ms); await write(Uint8Array.from(bytes)); return p; }
+  async function lxHandshake() {
+    const st = await lxQuery([0x5A, 0x01, 0x00], v => v[0] === 0x5A && v[1] === 0x01, 6000);
+    lxDark = st.length >= 4 && st[2] === 0x00 && st[3] === 0x03;
+    if (st.length < 10) throw new Error("The printer didn't send its ID during the handshake.");
+    const mac = Array.from(st.slice(4, 10));
+    const rnd = Array.from({length:10}, () => 1 + Math.floor(Math.random() * 0xFE));
+    const crcs = rnd.map(r => crc16([r, ...mac]));
+    await lxQuery([0x5A, 0x0A, ...rnd], v => v[0] === 0x5A && v[1] === 0x0A, 6000);
+    const ok = await lxQuery([0x5A, 0x0B, ...crcs.map(c => c >> 8)], v => v[0] === 0x5A && v[1] === 0x0B, 6000);
+    if (ok[2] !== 0x01) throw new Error('The printer refused the handshake.');
+  }
+  async function lxPrint(canvas, o) {
+    const img = rows(canvas, !o.flip), content = new Uint8Array(img.length + Math.max(0, o.feed) * BYTES);
+    content.set(img);
+    const total = Math.ceil(content.length / 96);
+    if (lxDark) await write(Uint8Array.of(0x5A, 0x0C, Math.round((o.darkness - 1) * 6 / 7)));
+    await write(Uint8Array.of(0x5A, 0x04, total >> 8, total & 255, 0x00, 0x00));
+    lxRetry = []; lxReady = false;
+    let i = 0, retries = 0;
+    for (;;) {
+      while (i < total || lxRetry.length) {
+        if (!tx) throw new Error('Printer disconnected');
+        if (lxRetry.length) { const r = lxRetry.shift(); if (retries++ < 10) i = Math.max(0, Math.min(r - 1, total - 1)); continue; }
+        if (lxDelay) await sleep(lxDelay);
+        const pk = new Uint8Array(100);
+        pk[0] = 0x55; pk[1] = i >> 8; pk[2] = i & 255;
+        pk.set(content.subarray(i * 96, i * 96 + 96), 3);
+        await write(pk); i++;
+        emit('progress', i / total);
+      }
+      const t0 = Date.now();
+      while (!lxReady && !lxRetry.length && Date.now() - t0 < 10000) await sleep(20);
+      if (lxReady) break;
+      if (!lxRetry.length) throw new Error("The printer didn't confirm it received the picture.");
+    }
+    await lxQuery([0x5A, 0x04, total >> 8, total & 255, 0x01], v => v[0] === 0x5A && v[1] === 0x04 && v[4] === 0x01, 20000);
+  }
+
+  /* ---------- connect ---------- */
+  const short = u => u.startsWith('0000') && u.endsWith('-0000-1000-8000-00805f9b34fb') ? u.slice(4, 8) : u;
+  const canWrite = c => c.properties.write || c.properties.writeWithoutResponse;
+
+  async function connect(opts = {}) {
+    if (!navigator.bluetooth) throw new Error(/iPhone|iPad/.test(navigator.userAgent)
+      ? "iPhone browsers can't use Bluetooth printers. Try the Bluefy browser, or Chrome on Android."
+      : "This browser can't use Bluetooth. Open the page in Chrome, from its https:// link.");
+    const pref = opts.proto || 'auto';
+    emit('status', 'Choose your printer from the list…');
+    try {
+      dev = await navigator.bluetooth.requestDevice({acceptAllDevices: true, optionalServices: SERVICES});
+    } catch (e) { emit('status', 'Not connected'); if (e.name === 'NotFoundError') return false; throw e; }
+    dev.addEventListener('gattserverdisconnected', () => { tx = null; emit('connection', false); emit('status', 'Printer disconnected'); });
+    emit('status', 'Connecting…');
+    const server = await dev.gatt.connect();
+    let svcs = []; try { svcs = await server.getPrimaryServices(); } catch (e) {}
+    const found = [];
+    for (const s of svcs) { let chars = []; try { chars = await s.getCharacteristics(); } catch (e) {} found.push({s, chars}); }
+    info = [`Name: ${dev.name || '(no name)'}`, ...(found.length ? [] : ['No known printer services found.']),
+      ...found.flatMap(({s, chars}) => [`Service ${s.uuid}`, ...chars.map(c => `  char ${c.uuid} [${['read','write','writeWithoutResponse','notify','indicate'].filter(k => c.properties[k]).join(',')}]`)])].join('\n');
+
+    let lxTx = null, lxRx = null, cat = null, gen = null;
+    for (const {s, chars} of found) {
+      const su = short(s.uuid);
+      for (const c of chars) {
+        const u = short(c.uuid);
+        if (u === 'ffe1' && canWrite(c)) lxTx = c;
+        if (u === 'ffe2' && (c.properties.notify || c.properties.indicate)) lxRx = c;
+      }
+      if ((su === 'ae30' || su === 'af30') && !cat) {
+        const t = chars.find(c => short(c.uuid) === su.slice(0, 2) + '01');
+        if (t) cat = {tx: t, rx: chars.find(c => short(c.uuid) === su.slice(0, 2) + '02')};
+      }
+      if (!gen) gen = chars.find(canWrite) || null;
+    }
+    if (lxTx && lxRx && (pref === 'lx' || (pref === 'auto' && !cat))) {
+      proto = 'lx'; tx = lxTx;
+      await lxRx.startNotifications();
+      lxRx.addEventListener('characteristicvaluechanged', ev => { const v = ev.target.value; lxNotify(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); });
+      emit('status', 'Saying hello to the printer…');
+      await lxHandshake();
+    } else if (cat && (pref === 'auto' || pref === 'cat')) {
+      proto = 'cat'; tx = cat.tx;
+      if (cat.rx) try {
+        await cat.rx.startNotifications();
+        cat.rx.addEventListener('characteristicvaluechanged', ev => {
+          const v = new Uint8Array(ev.target.value.buffer);
+          if (v[0] === 0x51 && v[1] === 0x78 && v[2] === 0xAE) paused = v[6] === 0x10;
+        });
+      } catch (e) {}
+    } else if (gen && (pref === 'auto' || pref === 'escpos')) {
+      proto = 'escpos'; tx = gen;
+    } else {
+      tx = null; try { dev.gatt.disconnect(); } catch (e) {}
+      throw new Error("Connected, but couldn't find a way to send data to this printer.");
+    }
+    emit('connection', true);
+    emit('status', `Connected to ${dev.name || 'printer'}`);
+    return true;
+  }
+
+  async function print(canvas, o = {}) {
+    if (busy) throw new Error('Already printing');
+    if (!tx) throw new Error('Not connected');
+    o = {darkness: 4, feed: 80, flip: false, ...o};
+    o.feed = Math.max(0, o.feed | 0);
+    busy = true;
+    try {
+      if (proto === 'lx') await lxPrint(canvas, o);
+      else await stream(proto === 'escpos' ? escposJob(canvas, o) : catJob(canvas, o));
+    } finally { busy = false; emit('progress', 0); }
+  }
+
+  return {
+    W,
+    connect, print,
+    disconnect() { if (dev && dev.gatt.connected) dev.gatt.disconnect(); },
+    on(ev, fn) { handlers[ev].push(fn); },
+    get connected() { return !!tx; },
+    get busy() { return busy; },
+    get name() { return dev ? dev.name : ''; },
+    get mode() { return proto; },
+    get info() { return info; },
+    get supported() { return !!navigator.bluetooth; }
+  };
+})();

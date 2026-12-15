@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1b1b1f">
+<title>Token Printer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Cinzel:wght@700&family=DM+Mono&family=DM+Sans:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f6,#121214);--card:light-dark(#fff,#1d1d21);--ink:light-dark(#17171a,#ececf0);--mute:light-dark(#62626b,#9a9aa5);--line:light-dark(#dcdce2,#2e2e35);--band:#1b1b1f;--acc:#ff4f2e;--acc2:light-dark(#e23c1c,#ff6d50)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip;padding-bottom:100px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:#fff;padding:18px 16px 22px}
+header .in{max-width:1180px;margin:0 auto}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font:30px/1.05 "Archivo Black",sans-serif;margin:0;flex:1;white-space:nowrap}
+header h1 span{color:var(--acc)}
+header .back{color:#c9c9d2;font-size:14px;display:inline-block;margin-bottom:6px}
+#conn{border:0;border-radius:999px;padding:12px 18px;min-height:44px;background:#fff;color:#1b1b1f;font-weight:700;display:flex;align-items:center;gap:8px}
+#conn i{width:10px;height:10px;border-radius:50%;background:#b9b9c2}
+#conn.on i{background:#2bd46b}
+.search{margin-top:18px;display:flex;gap:10px;flex-wrap:wrap}
+#q{flex:1 1 260px;border:0;border-radius:12px;padding:14px 16px;font-size:17px;background:#fff;color:#17171a;min-height:52px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+header .seg{border-color:#3a3a42;background:#26262b}
+.seg button{border:0;background:transparent;padding:8px 14px;min-height:44px}
+.seg button.on{background:var(--acc);color:#fff}
+.chips{display:flex;gap:8px;overflow-x:auto;margin-top:14px;padding-bottom:4px}
+.chips button{flex:none;border:1px solid #3a3a42;background:#26262b;color:#fff;border-radius:999px;padding:8px 14px;min-height:40px;font-size:15px}
+.chips button:hover{border-color:var(--acc)}
+.chips .lbl{flex:none;color:#9a9aa5;font-size:14px;align-self:center}
+#warn{margin-top:12px;padding:10px 14px;border-radius:10px;background:#ffe9e3;color:#5a1a0c}
+</style>
+<header><div class="in">
+  <a href="./" class="back">← Pocket Print</a>
+  <div class="top">
+    <h1>Token<span>Printer</span></h1>
+    <button id="conn" type="button"><i></i><b>Connect printer</b></button>
+  </div>
+  <form class="search" id="sform">
+    <input id="q" type="search" autocomplete="off" list="names" placeholder="Search tokens: Treasure, 1/1 Soldier, Zombie, flying Spirit…" aria-label="Search">
+    <datalist id="names"></datalist>
+    <span class="seg" id="mode"><button type="button" data-m="token" class="on">Token</button><button type="button" data-m="card">Card that makes it</button></span>
+  </form>
+  <div class="chips" id="quick"></div>
+  <div class="chips" id="recent" hidden></div>
+  <div id="warn" hidden></div>
+</div></header>
+
+<style>
+main{max-width:1180px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1fr) 440px;align-items:start}#detail{position:sticky;top:12px}}
+#msg{color:var(--mute);margin:4px 0 12px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:12px}
+.tk{border:2px solid transparent;background:var(--card);border-radius:12px;padding:6px;text-align:left;display:flex;flex-direction:column;gap:4px}
+.tk:hover{border-color:var(--line)}
+.tk.on{border-color:var(--acc)}
+.tk img{width:100%;aspect-ratio:488/680;object-fit:cover;border-radius:6px;background:var(--line)}
+.tk span{font-weight:700;font-size:14px;line-height:1.2}
+.tk small{color:var(--mute);font-size:13px}
+#more{margin:16px auto 0;display:block;border:2px solid var(--line);background:var(--card);border-radius:10px;padding:10px 18px;min-height:44px;font-weight:700}
+</style>
+<main>
+<section aria-label="Results">
+  <p id="msg">Pick a token below, or search for one.</p>
+  <div id="grid"></div>
+  <button id="more" type="button" hidden>Show more</button>
+</section>
+
+<style>
+#detail{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+#detail h2{font:24px/1.1 "Archivo Black",sans-serif;margin:0 0 4px}
+#detail .sub{color:var(--mute);font-size:14px;margin:0 0 12px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+.pair figure{margin:0}
+.pair img{width:100%;border-radius:4.5%/3.2%;display:block}
+.pair figcaption{font-size:13px;color:var(--mute);margin-top:6px}
+.paper{background:#cfcfd6;border-radius:10px;padding:8px}
+:root[data-theme=dark] .paper{background:#2a2a30}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .paper{background:#2a2a30}}
+#out{display:block;width:100%;background:#fff;image-rendering:pixelated;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:14px}
+.ctl label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+input[type=range]{accent-color:var(--acc);width:110px}
+input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
+input[type=text].sm{width:84px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);font-size:16px}
+select{border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);min-height:40px;font-size:16px}
+details{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}
+#info{font:13px/1.4 "DM Mono",monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.hint{font-size:14px;color:var(--mute)}
+.empty{color:var(--mute);text-align:center;padding:40px 10px}
+</style>
+<section id="detail" aria-label="Selected token">
+  <div class="empty" id="empty">Choose a token to see how it will print.</div>
+  <div id="sel" hidden>
+    <h2 id="dname"></h2>
+    <p class="sub" id="dsub"></p>
+    <div class="ctl" id="faces" hidden></div>
+    <div class="pair">
+      <figure><img id="cimg" alt=""><figcaption id="credit"></figcaption></figure>
+      <div><div class="paper"><canvas id="out" width="384" height="536"></canvas></div><p class="hint" id="len" style="margin:6px 0 0"></p></div>
+    </div>
+    <div class="ctl"><span class="seg" id="layout"><button type="button" data-v="full">Full card</button><button type="button" data-v="clean">Clean &amp; readable</button></span></div>
+    <div class="ctl" id="cleanopts">
+      <label><input type="checkbox" id="o-art"> Art</label>
+      <label><input type="checkbox" id="o-cardh"> Card height</label>
+      <label>Power/toughness <input type="text" class="sm" id="o-pt" placeholder="e.g. 3/3"></label>
+    </div>
+    <div class="ctl">
+      <span class="seg" id="dither"><button type="button" data-v="floyd">Photo</button><button type="button" data-v="atkinson">Crisp</button></span>
+      <label>Brightness <input type="range" id="o-br" min="-80" max="80" step="5"></label>
+      <label>Contrast <input type="range" id="o-ct" min="-40" max="100" step="5"></label>
+    </div>
+    <details>
+      <summary>Printer settings</summary>
+      <div class="ctl"><label>Darkness <input type="range" id="s-dark" min="1" max="8"></label><span id="s-dark-v" class="hint"></span></div>
+      <div class="ctl"><label>Blank paper after <input type="range" id="s-feed" min="0" max="200" step="10"></label><span id="s-feed-v" class="hint"></span></div>
+      <div class="ctl"><label>Printer type <select id="s-proto"><option value="auto">Automatic</option><option value="lx">Funny Print LX (LX-D01…)</option><option value="cat">Cat printer</option><option value="escpos">ESC/POS</option></select></label></div>
+      <div class="ctl"><label><input type="checkbox" id="s-flip"> Fix scrambled prints</label></div>
+      <pre id="info" hidden></pre>
+    </details>
+  </div>
+</section>
+</main>
+
+<style>
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+.bar .in{max-width:1180px;margin:0 auto;display:flex;gap:12px;align-items:center}
+#status{flex:1;font-size:14px;color:var(--mute)}
+.prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:4px;visibility:hidden}
+.prog.show{visibility:visible}
+.prog i{display:block;height:100%;width:0;background:var(--acc)}
+.copies{display:flex;align-items:center;border:1px solid var(--line);border-radius:999px}
+.copies button{border:0;background:transparent;width:44px;height:44px;font-size:20px}
+.copies b{min-width:2.2em;text-align:center}
+#print{border:0;background:var(--acc);color:#fff;font-weight:700;font-size:18px;padding:12px 26px;border-radius:999px;min-height:48px}
+#print:disabled{opacity:.45;cursor:default}
+</style>
+<div class="bar"><div class="in">
+  <div id="status"><span id="stext">Not connected</span><div class="prog" id="prog"><i></i></div></div>
+  <div class="copies" aria-label="Copies"><button type="button" id="cminus" aria-label="Fewer copies">−</button><b id="ccount">1</b><button type="button" id="cplus" aria-label="More copies">+</button></div>
+  <button id="print" type="button" disabled>Print</button>
+</div></div>
+
+<script src="printer.js"></script>
+<script>
+{
+const P = window.ThermalPrinter, W = 384;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const API = 'https://api.scryfall.com';
+
+/* ---------- saved settings ---------- */
+let S = {darkness:4, feed:80, flip:false, proto:'auto', layout:'full', art:true, cardh:true, dither:'floyd', br:0, ct:10, recent:[]};
+try { Object.assign(S, JSON.parse(localStorage.getItem('tp-settings')) || {}); } catch (e) {}
+const save = () => { try { localStorage.setItem('tp-settings', JSON.stringify(S)); } catch (e) {} };
+
+/* ---------- Scryfall (polite: ~10 requests a second at most) ---------- */
+let lastCall = 0;
+async function sf(path) {
+  const wait = lastCall + 110 - Date.now(); if (wait > 0) await sleep(wait);
+  lastCall = Date.now();
+  const r = await fetch(path.startsWith('http') ? path : API + path, {headers:{Accept:'application/json'}});
+  const j = await r.json();
+  if (j.object === 'error') { const e = new Error(j.details || 'Scryfall error'); e.status = j.status; throw e; }
+  return j;
+}
+const faces = c => (c.card_faces && !c.image_uris) ? c.card_faces.map(f => ({...f, artist: f.artist || c.artist})) : [c];
+const ptOf = f => f.power != null ? `${f.power}/${f.toughness}` : '';
+
+/* ---------- search ---------- */
+const COLORS = {white:'w', blue:'u', black:'b', red:'r', green:'g', colorless:'c'};
+function buildQuery(s) {
+  let q = 't:token', cols = '';
+  s = s.replace(/(^|\s)(\d+|\*|x)\s*\/\s*(\d+|\*|x)(?=\s|$)/i, (m, a, p, t) => { if (/\d/.test(p)) q += ` pow=${p}`; if (/\d/.test(t)) q += ` tou=${t}`; return ' '; });
+  s = s.replace(/\b(white|blue|black|red|green|colorless)\b/gi, w => { cols += COLORS[w.toLowerCase()]; return ' '; });
+  if (cols) q += ` c=${cols.includes('c') ? 'c' : cols}`;
+  for (let w of s.split(/\s+/)) { w = w.replace(/[^\p{L}\p{N}'-]/gu, ''); if (w) q += ` (${w} or t:${w} or kw:${w})`; }
+  return q;
+}
+
+let mode = 'token', list = [], nextPage = null, searchId = 0;
+const grid = $('#grid'), msg = $('#msg');
+function setMsg(t) { msg.textContent = t; }
+
+function renderGrid(append) {
+  const start = append ? grid.children.length : 0;
+  const html = list.slice(start).map((c, k) => {
+    const f = faces(c)[0], img = f.image_uris?.small || c.image_uris?.small || '';
+    return `<button type="button" class="tk" data-i="${start + k}"><img src="${esc(img)}" alt="" loading="lazy"><span>${esc(c.name)}</span><small>${esc([ptOf(f), (c.set || '').toUpperCase()].filter(Boolean).join(' · '))}</small></button>`;
+  }).join('');
+  if (append) grid.insertAdjacentHTML('beforeend', html); else grid.innerHTML = html;
+  $('#more').hidden = !nextPage;
+}
+
+async function runSearch(text) {
+  text = text.trim(); if (!text) return;
+  const id = ++searchId;
+  setMsg('Searching…');
+  try {
+    if (mode === 'card') {
+      const card = await sf('/cards/named?fuzzy=' + encodeURIComponent(text));
+      const parts = (card.all_parts || []).filter(p => p.component === 'token' && p.id !== card.id);
+      if (id !== searchId) return;
+      if (!parts.length) { list = []; nextPage = null; renderGrid(); setMsg(`${card.name} doesn't make any tokens.`); return; }
+      const got = [];
+      for (const p of parts) got.push(await sf(p.uri));
+      if (id !== searchId) return;
+      list = got; nextPage = null; renderGrid();
+      setMsg(`Tokens made by ${card.name}`);
+    } else {
+      const r = await sf(`/cards/search?q=${encodeURIComponent(buildQuery(text))}&include_extras=true&unique=art&order=name`);
+      if (id !== searchId) return;
+      list = r.data; nextPage = r.has_more ? r.next_page : null; renderGrid();
+      setMsg(`${r.total_cards} token${r.total_cards === 1 ? '' : 's'} for “${text}”`);
+    }
+    if (list.length === 1) select(list[0]);
+  } catch (e) {
+    if (id !== searchId) return;
+    list = []; nextPage = null; renderGrid();
+    setMsg(e.status === 404 ? (mode === 'card' ? `Couldn't find a card called “${text}”.` : `No tokens match “${text}”.`) : `Search failed: ${e.message}`);
+  }
+}
+$('#more').addEventListener('click', async () => {
+  if (!nextPage) return;
+  try { const r = await sf(nextPage); list = list.concat(r.data); nextPage = r.has_more ? r.next_page : null; renderGrid(true); } catch (e) { setMsg('Could not load more: ' + e.message); }
+});
+
+$('#sform').addEventListener('submit', e => { e.preventDefault(); runSearch($('#q').value); });
+let typeT = 0;
+$('#q').addEventListener('input', () => {
+  clearTimeout(typeT);
+  const v = $('#q').value;
+  typeT = setTimeout(async () => {
+    if (mode === 'card') {
+      if (v.trim().length < 2) return;
+      try { const r = await sf('/cards/autocomplete?q=' + encodeURIComponent(v)); $('#names').innerHTML = r.data.slice(0, 12).map(n => `<option value="${esc(n)}">`).join(''); } catch (e) {}
+      if (r_exact(v)) runSearch(v);
+    } else if (v.trim().length >= 3) runSearch(v);
+  }, 450);
+});
+const r_exact = v => [...$('#names').options].some(o => o.value.toLowerCase() === v.trim().toLowerCase());
+$('#mode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  mode = b.dataset.m;
+  for (const x of $('#mode').children) x.classList.toggle('on', x === b);
+  $('#q').placeholder = mode === 'card' ? 'Card name, e.g. Pitiless Plunderer, Bitterblossom…' : 'Search tokens: Treasure, 1/1 Soldier, Zombie, flying Spirit…';
+  $('#names').innerHTML = '';
+  if ($('#q').value.trim()) runSearch($('#q').value);
+});
+
+const QUICK = ['Treasure', 'Clue', 'Food', 'Blood', 'Map', '1/1 Soldier', '2/2 Zombie', '1/1 Goblin', '1/1 Spirit', '1/1 Saproling', '3/3 Beast', '1/1 Elf Warrior', '4/4 Angel', '5/5 Dragon'];
+$('#quick').innerHTML = '<span class="lbl">Popular</span>' + QUICK.map(q => `<button type="button">${esc(q)}</button>`).join('');
+$('#quick').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (mode !== 'token') $('#mode').children[0].click();
+  $('#q').value = b.textContent; runSearch(b.textContent);
+});
+function renderRecent() {
+  const r = $('#recent'); r.hidden = !S.recent.length;
+  r.innerHTML = '<span class="lbl">Recent</span>' + S.recent.map(x => `<button type="button" data-id="${esc(x.id)}">${esc(x.name)}${x.pt ? ' ' + esc(x.pt) : ''}</button>`).join('');
+}
+$('#recent').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  try { const c = await sf('/cards/' + encodeURIComponent(b.dataset.id)); list = [c]; nextPage = null; renderGrid(); setMsg('From your recent tokens'); select(c); } catch (err) { setMsg('Could not load that token.'); }
+});
+
+grid.addEventListener('click', e => { const b = e.target.closest('.tk'); if (b) select(list[+b.dataset.i]); });
+
+/* ---------- selection ---------- */
+let cur = null, faceIx = 0, ptOverride = '';
+function select(card) {
+  cur = card; faceIx = 0; ptOverride = '';
+  for (const b of grid.querySelectorAll('.tk')) b.classList.toggle('on', list[+b.dataset.i] === card);
+  $('#empty').hidden = true; $('#sel').hidden = false; $('#o-pt').value = '';
+  const fs = faces(card);
+  $('#faces').hidden = fs.length < 2;
+  $('#faces').innerHTML = fs.length < 2 ? '' : `<span class="seg">${fs.map((f, i) => `<button type="button" data-f="${i}" class="${i ? '' : 'on'}">${esc(f.name)}</button>`).join('')}</span>`;
+  showFace();
+  const f = fs[0];
+  S.recent = [{id:card.id, name:card.name, pt:ptOf(f)}, ...S.recent.filter(x => x.id !== card.id)].slice(0, 8); save(); renderRecent();
+  $('#print').disabled = false;
+  if (innerWidth < 900) $('#detail').scrollIntoView({behavior:'smooth', block:'start'});
+}
+$('#faces').addEventListener('click', e => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  faceIx = +b.dataset.f; for (const x of $('#faces').querySelectorAll('button')) x.classList.toggle('on', x === b);
+  showFace();
+});
+function face() { return faces(cur)[faceIx]; }
+function showFace() {
+  const f = face();
+  $('#dname').textContent = f.name;
+  $('#dsub').textContent = [f.type_line, ptOf(f), `${cur.set_name || ''} (${(cur.set || '').toUpperCase()})`].filter(Boolean).join(' · ');
+  $('#cimg').src = f.image_uris?.normal || '';
+  $('#cimg').alt = f.name;
+  $('#credit').textContent = `Illustrated by ${f.artist || 'unknown'} · ™ & © Wizards of the Coast`;
+  draw();
+}
+
+/* ---------- drawing ---------- */
+function mk(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); return c; }
+const imgCache = new Map();
+function loadImg(url) {
+  if (!imgCache.has(url)) imgCache.set(url, new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error('image')); i.src = url; }));
+  return imgCache.get(url);
+}
+
+function ditherInto(img, w, h) {
+  const c = mk(w, h), x = c.getContext('2d');
+  x.drawImage(img, 0, 0, w, h);
+  const id = x.getImageData(0, 0, w, h), d = id.data, g = new Float32Array(w * h);
+  const k = (100 + S.ct) / 100;
+  for (let i = 0; i < g.length; i++) { const a = d[i*4+3] / 255; const v = (d[i*4]*.299 + d[i*4+1]*.587 + d[i*4+2]*.114) * a + 255 * (1 - a); g[i] = Math.max(0, Math.min(255, (v - 128) * k + 128 + S.br)); }
+  const add = (xx, yy, v) => { if (xx >= 0 && xx < w && yy < h) g[yy * w + xx] += v; };
+  for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) {
+    const i = y * w + xx, o = g[i], n = o < 128 ? 0 : 255, e = o - n;
+    d[i*4] = d[i*4+1] = d[i*4+2] = n; d[i*4+3] = 255;
+    if (S.dither === 'atkinson') { const f = e / 8; add(xx+1,y,f); add(xx+2,y,f); add(xx-1,y+1,f); add(xx,y+1,f); add(xx+1,y+1,f); add(xx,y+2,f); }
+    else { add(xx+1,y,e*7/16); add(xx-1,y+1,e*3/16); add(xx,y+1,e*5/16); add(xx+1,y+1,e/16); }
+  }
+  x.putImageData(id, 0, 0);
+  return c;
+}
+function threshold(c) {
+  const x = c.getContext('2d'), id = x.getImageData(0, 0, c.width, c.height), p = id.data;
+  for (let i = 0; i < p.length; i += 4) { const v = (p[i]*.299 + p[i+1]*.587 + p[i+2]*.114) < 150 ? 0 : 255; p[i] = p[i+1] = p[i+2] = v; p[i+3] = 255; }
+  x.putImageData(id, 0, 0); return c;
+}
+
+/* rich text with {T}, {W}, {2} style symbols drawn as little circles */
+function richLines(ctx, text, size, maxW) {
+  const lines = [];
+  for (const para of String(text || '').split('\n')) {
+    const toks = para.split(/(\{[^}]+\}|\s+)/).filter(Boolean);
+    let line = [], wsum = 0;
+    const tw = t => /^\{.+\}$/.test(t) ? size * 1.05 : ctx.measureText(t).width;
+    for (const t of toks) {
+      const w = tw(t);
+      if (wsum + w > maxW && line.length && !/^\s+$/.test(t)) { while (line.length && /^\s+$/.test(line[line.length - 1].t)) line.pop(); lines.push(line); line = []; wsum = 0; }
+      if (!line.length && /^\s+$/.test(t)) continue;
+      line.push({t, w}); wsum += w;
+    }
+    lines.push(line); lines.push(null); // null = paragraph gap
+  }
+  if (lines[lines.length - 1] === null) lines.pop();
+  return lines;
+}
+function drawRich(ctx, lines, x0, y, size, lh) {
+  for (const line of lines) {
+    if (line === null) { y += lh * 0.35; continue; }
+    let x = x0;
+    for (const {t, w} of line) {
+      if (/^\{.+\}$/.test(t)) {
+        const r = size * 0.46, cx = x + w / 2, cy = y - size * 0.34;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+        const inner = t.slice(1, -1).replace('/', '');
+        ctx.save(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = `700 ${Math.round(size * (inner.length > 1 ? 0.5 : 0.62))}px "DM Sans", sans-serif`;
+        ctx.fillText(inner === 'T' ? '↷' : inner, cx, cy + size * 0.22); ctx.restore();
+      } else ctx.fillText(t, x, y);
+      x += w;
+    }
+    y += lh;
+  }
+  return y;
+}
+function fitFont(ctx, text, weight, size, family, maxW) {
+  for (; size > 12; size--) { ctx.font = `${weight} ${size}px ${family}`; if (ctx.measureText(text).width <= maxW) break; }
+  return size;
+}
+function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+async function layoutClean(f) {
+  const c = mk(W, 1600), x = c.getContext('2d'), pad = 12, inner = W - pad * 2;
+  x.fillStyle = '#000'; x.strokeStyle = '#000'; x.textBaseline = 'alphabetic'; x.textAlign = 'left';
+  let y = pad + 6;
+  // name
+  const ns = fitFont(x, f.name, 700, 34, '"Cinzel", serif', inner - 12);
+  y += ns; x.fillText(f.name, pad + 6, y); y += 12;
+  // art
+  let artOk = true;
+  if (S.art && f.image_uris?.art_crop) {
+    try {
+      const img = await loadImg(f.image_uris.art_crop);
+      const aw = inner, ah = Math.round(img.height * aw / img.width);
+      x.drawImage(ditherInto(img, aw, ah), pad, y);
+      x.lineWidth = 2; x.strokeRect(pad + 1, y + 1, aw - 2, ah - 2);
+      y += ah + 10;
+    } catch (e) { artOk = false; }
+  }
+  // type line
+  const tl = (f.type_line || '').replace(/^Token\s+/, '');
+  const ts = fitFont(x, tl, 700, 21, '"DM Sans", sans-serif', inner - 12);
+  y += ts; x.fillText(tl, pad + 6, y); y += 8;
+  x.lineWidth = 2; x.beginPath(); x.moveTo(pad, y); x.lineTo(W - pad, y); x.stroke(); y += 8;
+  // rules text
+  const size = 21, lh = Math.round(size * 1.28);
+  x.font = `400 ${size}px "DM Sans", sans-serif`;
+  if (f.oracle_text) { y += size; y = drawRich(x, richLines(x, f.oracle_text, size, inner - 12), pad + 6, y, size, lh) - lh + 10; }
+  if (f.flavor_text) {
+    x.font = `italic 400 ${size - 3}px "DM Sans", sans-serif`;
+    y += size; y = drawRich(x, richLines(x, f.flavor_text, size - 3, inner - 12), pad + 6, y, size - 3, lh - 3) - lh + 10;
+  }
+  // footer: credit + P/T
+  const pt = ptOverride || ptOf(f);
+  const minH = S.cardh ? Math.round(W * 88 / 63) : 0;
+  let foot = Math.max(y + 12, minH - 64);
+  x.font = '400 13px "DM Sans", sans-serif';
+  x.fillText(`Illus. ${f.artist || 'unknown'}`, pad + 6, foot + 22);
+  x.fillText('™ & © Wizards of the Coast', pad + 6, foot + 40);
+  if (pt) {
+    x.font = '700 32px "DM Sans", sans-serif';
+    const bw = Math.max(86, x.measureText(pt).width + 30), bx = W - pad - bw;
+    x.lineWidth = 3; rrect(x, bx, foot, bw, 48, 10); x.fillStyle = '#fff'; x.fill(); x.stroke();
+    x.fillStyle = '#000'; x.textAlign = 'center'; x.fillText(pt, bx + bw / 2, foot + 36); x.textAlign = 'left';
+  }
+  const H = foot + 58;
+  x.lineWidth = 3; rrect(x, 2, 2, W - 4, H - 4, 14); x.stroke();
+  const out = mk(W, H); out.getContext('2d').drawImage(c, 0, 0);
+  return {canvas: threshold(out), artOk};
+}
+
+async function layoutFull(f) {
+  const url = f.image_uris?.large || f.image_uris?.normal;
+  const img = await loadImg(url);
+  const h = Math.round(img.height * W / img.width);
+  const c = ditherInto(img, W, h);
+  return {canvas: c, artOk: true};
+}
+
+let printable = null, drawId = 0;
+async function draw() {
+  if (!cur) return;
+  const id = ++drawId, f = face();
+  await document.fonts.ready;
+  let r;
+  try {
+    r = S.layout === 'clean' ? await layoutClean(f) : await layoutFull(f);
+  } catch (e) {
+    // image couldn't be used (offline or blocked): fall back to the clean text layout without art
+    const keep = S.art; S.art = false; r = await layoutClean(f); S.art = keep; r.artOk = false;
+  }
+  if (id !== drawId) return;
+  printable = r.canvas;
+  const o = $('#out'); o.width = W; o.height = printable.height; o.getContext('2d').drawImage(printable, 0, 0);
+  $('#len').textContent = `About ${Math.round(printable.height / 8)} mm long${r.artOk ? '' : ' · art unavailable, printing text only'}`;
+}
+
+/* ---------- controls ---------- */
+function segBind(sel, key) {
+  const el = $(sel);
+  const paint = () => { for (const b of el.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === S[key]); };
+  el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S[key] = b.dataset.v; save(); paint(); onLayout(); draw(); });
+  paint();
+}
+function onLayout() { $('#cleanopts').hidden = S.layout !== 'clean'; }
+segBind('#layout', 'layout'); segBind('#dither', 'dither'); onLayout();
+const bindChk = (sel, key) => { const el = $(sel); el.checked = S[key]; el.addEventListener('change', () => { S[key] = el.checked; save(); draw(); }); };
+bindChk('#o-art', 'art'); bindChk('#o-cardh', 'cardh');
+const bindRange = (sel, key, after) => { const el = $(sel); el.value = S[key]; el.addEventListener('input', () => { S[key] = +el.value; save(); after && after(); }); };
+let rT = 0; const redrawSoon = () => { clearTimeout(rT); rT = setTimeout(draw, 120); };
+bindRange('#o-br', 'br', redrawSoon); bindRange('#o-ct', 'ct', redrawSoon);
+$('#o-pt').addEventListener('input', () => { ptOverride = $('#o-pt').value.trim(); redrawSoon(); });
+const showS = () => { $('#s-dark-v').textContent = S.darkness + ' / 8'; $('#s-feed-v').textContent = Math.round(S.feed / 8) + ' mm'; };
+bindRange('#s-dark', 'darkness', showS); bindRange('#s-feed', 'feed', showS); showS();
+bindChk('#s-flip', 'flip');
+$('#s-proto').value = S.proto;
+$('#s-proto').addEventListener('change', () => { S.proto = $('#s-proto').value; save(); if (P.connected) { P.disconnect(); setStatus('Printer type changed: tap Connect again'); } });
+
+let copies = 1;
+const showCopies = () => { $('#ccount').textContent = copies; };
+$('#cminus').addEventListener('click', () => { copies = Math.max(1, copies - 1); showCopies(); });
+$('#cplus').addEventListener('click', () => { copies = Math.min(20, copies + 1); showCopies(); });
+
+/* ---------- printer ---------- */
+function setStatus(t) { $('#stext').textContent = t; }
+P.on('status', setStatus);
+P.on('progress', v => { const p = $('#prog'); p.classList.toggle('show', v > 0 && v < 1); p.querySelector('i').style.width = (v * 100).toFixed(1) + '%'; });
+P.on('connection', on => { $('#conn').classList.toggle('on', on); $('#conn b').textContent = on ? (P.name || 'Printer') : 'Connect printer'; });
+if (!P.supported) { const w = $('#warn'); w.hidden = false; w.textContent = /iPhone|iPad/.test(navigator.userAgent) ? "iPhone browsers can't use Bluetooth printers. Use Chrome on Android, or the Bluefy browser." : "This browser can't use Bluetooth. Open this page in Chrome."; }
+
+async function connect() {
+  try { await P.connect({proto: S.proto}); }
+  catch (e) { setStatus(e.message || 'Could not connect'); }
+  if (P.info) { $('#info').hidden = false; $('#info').textContent = P.info; }
+}
+$('#conn').addEventListener('click', () => P.connected ? P.disconnect() : connect());
+
+$('#print').addEventListener('click', async () => {
+  if (!printable || P.busy) return;
+  if (!P.connected) { await connect(); if (!P.connected) return; }
+  const btn = $('#print'); btn.disabled = true;
+  try {
+    for (let k = 1; k <= copies; k++) {
+      setStatus(copies > 1 ? `Printing ${k} of ${copies}…` : 'Printing…');
+      await P.print(printable, {darkness:S.darkness, feed:S.feed, flip:S.flip});
+      if (k < copies) await sleep(600);
+    }
+    setStatus(`Printed ${copies > 1 ? copies + '× ' : ''}${face().name} ✓`);
+  } catch (e) { setStatus('Print failed: ' + (e.message || e)); }
+  finally { btn.disabled = false; }
+});
+
+renderRecent();
+}
+</script>
+</body>
+</html>

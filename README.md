@@ -4,6 +4,10 @@ A small web app for printing on 57mm Bluetooth thermal "cat printers", the kind 
 
 Build a print from blocks (text, pictures, QR codes, lines, spacing), preview it dot for dot, and send it straight to the printer over Bluetooth.
 
+## Token Printer
+
+`tokens.html` prints any Magic: The Gathering token. Search by name ("Treasure", "1/1 Soldier", "flying Spirit") or by the card that makes it, pick an art version, and print it as the full card image or a clean, readable layout, with as many copies as you need. Card data and images come from [Scryfall](https://scryfall.com); card images and text are ™ & © Wizards of the Coast. Shared printer code lives in `printer.js`.
+
 ## Use it
 
 Open the GitHub Pages link in **Chrome on Android** (or Chrome/Edge on a computer), tap **Connect printer**, and choose your printer from the list. Close the Funny Print app first so it releases the printer.
