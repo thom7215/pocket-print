@@ -23,17 +23,17 @@ button{cursor:pointer}
 
 <style>
 #board{position:fixed;inset:0;display:grid;gap:4px;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-.pl{position:relative;overflow:hidden;background:var(--c);border-radius:14px}
+.pl{position:relative;overflow:hidden;background:var(--c);color:var(--t,#fff);border-radius:14px;transition:background-color .2s}
 .pl .in{position:absolute;left:50%;top:50%;width:var(--iw);height:var(--ih);transform:translate(-50%,-50%) rotate(var(--r));display:flex}
-.zone{flex:1;border:0;background:transparent;color:rgba(255,255,255,.5);font-size:clamp(28px,8vmin,56px);font-weight:700;display:flex;align-items:center;padding:0 6%;touch-action:none}
+.zone{flex:1;border:0;background:transparent;color:inherit;opacity:.55;font-size:clamp(28px,8vmin,56px);font-weight:700;display:flex;align-items:center;padding:0 6%;touch-action:none}
 .zone.minus{justify-content:flex-start}.zone.plus{justify-content:flex-end}
 .zone:active{background:rgba(0,0,0,.12)}
 .life{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-family:"Archivo Black",sans-serif;line-height:1;font-variant-numeric:tabular-nums}
-.life.low{color:#fff;text-shadow:0 0 18px rgba(0,0,0,.5)}
+.life.low{text-shadow:0 0 18px rgba(0,0,0,.35)}
 .delta{position:absolute;left:50%;top:12%;transform:translateX(-50%);font-weight:700;font-size:clamp(18px,5vmin,30px);pointer-events:none;opacity:0;transition:opacity .25s}
 .delta.show{opacity:1}
 .who{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);font-size:14px;font-weight:700;opacity:.75;pointer-events:none;white-space:nowrap}
-.rot{position:absolute;right:8px;bottom:8px;width:40px;height:40px;border:0;border-radius:50%;background:rgba(0,0,0,.18);color:#fff;font-size:18px}
+.rot{position:absolute;right:8px;bottom:8px;width:40px;height:40px;border:0;border-radius:50%;background:rgba(0,0,0,.16);color:inherit;font-size:18px}
 </style>
 <div id="board" aria-label="Life counters"></div>
 
@@ -115,6 +115,11 @@ input[type=range]{accent-color:var(--acc);width:130px}
 input[type=checkbox]{accent-color:var(--acc);width:22px;height:22px}
 .big{border:0;background:var(--acc);color:#fff;font-weight:700;font-size:18px;padding:14px 26px;border-radius:999px;min-height:52px}
 .ghost{border:2px solid var(--line);background:transparent;color:#fff;font-weight:700;padding:10px 18px;border-radius:999px;min-height:46px}
+.crow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.crow b{width:74px;font-size:15px}
+.sw{width:40px;height:40px;border-radius:50%;border:3px solid transparent;background:var(--c);padding:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+.sw.on{box-shadow:0 0 0 3px #1b1b1f,0 0 0 6px #fff}
+.crow input[type=color]{width:44px;height:44px;border:0;background:none;padding:0;cursor:pointer}
 .hint{color:var(--mute);font-size:14px;margin:6px 0}
 .links{display:flex;gap:18px;margin-top:26px}
 .links a{color:#c9c9d2}
@@ -126,6 +131,8 @@ input[type=checkbox]{accent-color:var(--acc);width:22px;height:22px}
 
     <h3>Players</h3>
     <div class="row"><span class="seg" id="g-players"><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button></span></div>
+    <h3>Counter colors</h3>
+    <div id="g-colors"></div>
     <h3>Starting life</h3>
     <div class="row"><span class="seg" id="g-life"><button type="button" data-v="20">20</button><button type="button" data-v="25">25</button><button type="button" data-v="30">30</button><button type="button" data-v="40">40</button></span>
       <label>Other <input class="num" id="g-custom" type="number" inputmode="numeric" min="1" max="999"></label></div>
@@ -165,10 +172,18 @@ const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } ca
 
 /* ---------- state ---------- */
 const COLORS = ['#e8432a', '#2f6fde', '#9b3fd1', '#d98a00'];
+// swatches: the five Magic colors first, then extras
+const SWATCHES = [['#efe6c6','White'],['#1f6fd1','Blue'],['#26262b','Black'],['#d33a24','Red'],['#2f8f4e','Green'],
+  ['#9b3fd1','Purple'],['#d98a00','Gold'],['#11999e','Teal'],['#d63f8c','Pink'],['#7a4b2a','Brown'],['#5b6472','Gray']];
+// readable text on any background: dark text on light colors
+const textOn = hex => { const n = parseInt(hex.slice(1), 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255;
+  const L = [r, g, b].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+  return (.2126 * L[0] + .7152 * L[1] + .0722 * L[2]) > .4 ? '#17171a' : '#ffffff'; };
 const ROT = {1:[0], 2:[180,0], 3:[180,90,270], 4:[180,180,0,0]};
 const AREAS = {1:'"a"', 2:'"a" "b"', 3:'"a a" "b c"', 4:'"a b" "c d"'};
 const hadGame = !!localStorage.getItem('life-game');
 const G = load('life-game', {players:2, start:20, life:[20,20], rot:[180,0]});
+if (!Array.isArray(G.colors) || G.colors.length < 4) G.colors = COLORS.slice();
 // print defaults: start from the Token Printer's settings the first time
 let tp = {}; try { tp = JSON.parse(localStorage.getItem('tp-settings')) || {}; } catch (e) {}
 const L = load('life-print', {layout: tp.layout || 'full', art: tp.art ?? true, cardh: tp.cardh ?? true, dither: tp.dither || 'floyd', br: tp.br ?? 0, ct: tp.ct ?? 10,
@@ -185,7 +200,7 @@ function buildBoard() {
   board.style.gridTemplateRows = n === 1 ? '1fr' : '1fr 1fr';
   board.style.gridTemplateColumns = n >= 3 ? '1fr 1fr' : '1fr';
   board.innerHTML = G.life.map((v, i) => `
-    <section class="pl" style="--c:${COLORS[i]};grid-area:${'abcd'[i]}" data-i="${i}">
+    <section class="pl" style="--c:${G.colors[i]};--t:${textOn(G.colors[i])};grid-area:${'abcd'[i]}" data-i="${i}">
       <div class="in">
         <button type="button" class="zone minus" data-d="-1" aria-label="Player ${i + 1} lose 1 life">−</button>
         <button type="button" class="zone plus" data-d="1" aria-label="Player ${i + 1} gain 1 life">+</button>
@@ -252,16 +267,31 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const sheetS = $('#settings');
 let pick = {players: G.players, start: G.start};
 function segPaint(sel, val) { for (const b of $(sel).querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === String(val)); }
+function colorRows() {
+  $('#g-colors').innerHTML = Array.from({length: pick.players}, (_, i) => `
+    <div class="crow" data-i="${i}"><b>Player ${i + 1}</b>
+      ${SWATCHES.map(([c, n]) => `<button type="button" class="sw${G.colors[i].toLowerCase() === c ? ' on' : ''}" style="--c:${c}" data-c="${c}" aria-label="${n}" title="${n}"></button>`).join('')}
+      <input type="color" value="${G.colors[i]}" aria-label="Custom color for player ${i + 1}">
+    </div>`).join('');
+}
+function setColor(i, c) {
+  G.colors[i] = c; saveG();
+  const pl = board.children[i]; if (pl) { pl.style.setProperty('--c', c); pl.style.setProperty('--t', textOn(c)); }
+  const row = $(`#g-colors .crow[data-i="${i}"]`);
+  if (row) { for (const b of row.querySelectorAll('.sw')) b.classList.toggle('on', b.dataset.c === c.toLowerCase()); row.querySelector('input').value = c; }
+}
+$('#g-colors').addEventListener('click', e => { const b = e.target.closest('.sw'); if (!b) return; setColor(+b.closest('.crow').dataset.i, b.dataset.c); });
+$('#g-colors').addEventListener('input', e => { if (e.target.type === 'color') setColor(+e.target.closest('.crow').dataset.i, e.target.value.toLowerCase()); });
 function openSettings(setup) {
   pick = {players: G.players, start: G.start};
   $('#stitle').textContent = setup ? 'New game' : 'Settings';
   $('#start').textContent = setup ? 'Start game' : 'Start new game';
   $('#sclose').hidden = setup;
-  segPaint('#g-players', pick.players); segPaint('#g-life', pick.start);
+  segPaint('#g-players', pick.players); segPaint('#g-life', pick.start); colorRows();
   $('#g-custom').value = [20, 25, 30, 40].includes(pick.start) ? '' : pick.start;
   sheetS.hidden = false;
 }
-$('#g-players').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; pick.players = +b.dataset.v; segPaint('#g-players', pick.players); });
+$('#g-players').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; pick.players = +b.dataset.v; segPaint('#g-players', pick.players); colorRows(); });
 $('#g-life').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; pick.start = +b.dataset.v; $('#g-custom').value = ''; segPaint('#g-life', pick.start); });
 $('#g-custom').addEventListener('input', () => { const v = parseInt($('#g-custom').value, 10); if (v > 0) { pick.start = Math.min(999, v); segPaint('#g-life', pick.start); } });
 $('#start').addEventListener('click', () => { newGame(pick.players, pick.start); sheetS.hidden = true; keepAwake(); });
