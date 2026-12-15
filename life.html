@@ -51,7 +51,7 @@ body.solo #caption{top:auto;bottom:calc(130px + env(safe-area-inset-bottom))}
 .hb svg{width:22px;height:22px}
 #pdot::after{content:"";position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#8a8a94;border:2px solid #26262c}
 #pdot.on::after{background:#2bd46b}
-#caption{position:fixed;left:50%;top:calc(50% + 62px);transform:translateX(-50%);z-index:5;background:rgba(0,0,0,.82);border-radius:14px;padding:10px 16px;max-width:min(90vw,420px);text-align:center;font-weight:700;font-size:18px;pointer-events:none}
+#caption{position:fixed;left:50%;top:calc(50% + 62px);transform:translateX(-50%);width:max-content;z-index:5;background:rgba(0,0,0,.82);border-radius:14px;padding:10px 16px;max-width:min(90vw,420px);text-align:center;font-weight:700;font-size:18px;pointer-events:none}
 #caption small{display:block;font-weight:400;font-size:14px;color:#c9c9d2}
 </style>
 <div id="hub">
@@ -339,21 +339,31 @@ function openCards(heard, list, nxt, firstCopies) {
 
 $('#pbtn').addEventListener('click', async () => {
   const s = slides[curIx()]; if (!s || P.busy) return;
-  const btn = $('#pbtn'), stat = $('#pstat');
   if (!P.connected) { await connect(); if (!P.connected) return; }
-  btn.disabled = true;
-  try {
-    stat.textContent = 'Getting it ready…';
-    const r = await K.render(s.face, L);
-    for (let k = 1; k <= copies; k++) {
-      stat.textContent = copies > 1 ? `Printing ${k} of ${copies}…` : 'Printing…';
-      await P.print(r.canvas, {darkness: L.darkness, feed: L.feed, flip: L.flip});
-      if (k < copies) await sleep(600);
-    }
-    stat.textContent = `Printed ${copies > 1 ? copies + '× ' : ''}${s.face.name} ✓${r.artOk ? '' : ' (art unavailable, printed text only)'}`;
-  } catch (e) { stat.textContent = 'Print failed: ' + (e.message || e); }
-  finally { btn.disabled = false; }
+  // back to the counters straight away; progress shows above the mic
+  sheetC.hidden = true;
+  printToken(s.face, copies);
 });
+async function printToken(face, n) {
+  try {
+    caption(face.name, 'Getting it ready…');
+    const r = await K.render(face, L);
+    for (let k = 1; k <= n; k++) {
+      printing = {name: face.name, sub: n > 1 ? `Printing ${k} of ${n}…` : 'Printing…'};
+      caption(printing.name, printing.sub);
+      await P.print(r.canvas, {darkness: L.darkness, feed: L.feed, flip: L.flip});
+      if (k < n) await sleep(600);
+    }
+    printing = null;
+    caption(`Printed ${n > 1 ? n + '× ' : ''}${face.name} ✓`, r.artOk ? '' : 'Art unavailable, printed text only');
+    hideCaption(2500);
+  } catch (e) {
+    printing = null;
+    caption('Print failed', e.message || String(e)); hideCaption(5000);
+  }
+}
+let printing = null;
+P.on('progress', v => { if (printing && v > 0 && v < 1 && !$('#caption').hidden) caption(printing.name, `${printing.sub} ${Math.round(v * 100)}%`); });
 
 /* ---------- push-to-talk in the middle ---------- */
 const cap = $('#caption');
