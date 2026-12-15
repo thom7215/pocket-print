@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>window.APP_VERSION='20261215-155044';</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#1b1b1f">
 <title>Printer · Pocket Print</title>
@@ -131,7 +132,7 @@ h2{font-size:18px;margin:26px 0 10px}
 </div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="printer.js"></script>
+<script src="printer.js?v=20261215-155044"></script>
 <script>
 {
 const W = 384, BYTES = W / 8;
@@ -466,6 +467,10 @@ showSettings(); editor(); draw();
 document.fonts && document.fonts.ready.then(draw);
 FONTS.forEach(([f]) => document.fonts && document.fonts.load(`700 32px "${f}"`).then(draw).catch(() => {}));
 }
+</script>
+<script>
+/* auto-update: if a newer version is online, load it (once per version) instead of a cached copy */
+(function(){try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(n){n=(n||'').trim();if(!n||n===window.APP_VERSION)return;var k='upd-'+n+location.pathname;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1')}catch(e){}var u=new URL(location.href);u.searchParams.set('v',n);location.replace(u.toString())}).catch(function(){})}catch(e){}})();
 </script>
 </body>
 </html>

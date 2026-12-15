@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>window.APP_VERSION='20261215-155044';</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#1b1b1f">
 <title>Token Printer</title>
@@ -167,8 +168,8 @@ summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:
   <button id="print" type="button" disabled>Print</button>
 </div></div>
 
-<script src="printer.js"></script>
-<script src="tokenkit.js"></script>
+<script src="printer.js?v=20261215-155044"></script>
+<script src="tokenkit.js?v=20261215-155044"></script>
 <script>
 {
 const P = window.ThermalPrinter, W = 384;
@@ -417,6 +418,10 @@ if (P.supported && P.lastName) P.reconnect({proto: S.proto}).then(r => {
   if (r === 'needs-tap') setStatus(`Tap “Reconnect ${P.lastName}” to connect`);
 });
 }
+</script>
+<script>
+/* auto-update: if a newer version is online, load it (once per version) instead of a cached copy */
+(function(){try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(n){n=(n||'').trim();if(!n||n===window.APP_VERSION)return;var k='upd-'+n+location.pathname;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1')}catch(e){}var u=new URL(location.href);u.searchParams.set('v',n);location.replace(u.toString())}).catch(function(){})}catch(e){}})();
 </script>
 </body>
 </html>

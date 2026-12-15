@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>window.APP_VERSION='20261215-155044';</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Game mode · Token Printer</title>
@@ -166,12 +167,12 @@ input[type=checkbox]{accent-color:var(--acc);width:22px;height:22px}
       <div class="row"><label><input type="checkbox" id="p-flip"> Fix scrambled prints</label></div>
     </div>
 
-    <div class="links"><a href="tokens.html">Token Printer</a><a href="index.html">Menu</a></div>
+    <div class="links"><a href="tokens.html">Token Printer</a><a href="index.html">Menu</a><span class="hint" id="ver" style="margin:0 0 0 auto"></span></div>
   </div>
 </div>
 
-<script src="printer.js"></script>
-<script src="tokenkit.js"></script>
+<script src="printer.js?v=20261215-155044"></script>
+<script src="tokenkit.js?v=20261215-155044"></script>
 <script>
 {
 const P = window.ThermalPrinter, K = window.TokenKit;
@@ -495,11 +496,16 @@ if (K.speechSupported) {
 window.__handleVoice = handleVoice;
 
 /* ---------- start ---------- */
+$('#ver').textContent = 'Version ' + (window.APP_VERSION || '?');
 buildBoard();
 printerUI();
 if (!hadGame) openSettings(true); else keepAwake();
 if (P.supported && P.lastName) P.reconnect({proto: L.proto}).then(printerUI);
 }
+</script>
+<script>
+/* auto-update: if a newer version is online, load it (once per version) instead of a cached copy */
+(function(){try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(n){n=(n||'').trim();if(!n||n===window.APP_VERSION)return;var k='upd-'+n+location.pathname;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1')}catch(e){}var u=new URL(location.href);u.searchParams.set('v',n);location.replace(u.toString())}).catch(function(){})}catch(e){}})();
 </script>
 </body>
 </html>

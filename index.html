@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>window.APP_VERSION='20261215-155044';</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#1b1b1f">
 <title>Pocket Print</title>
@@ -73,9 +74,13 @@ footer{max-width:900px;width:100%;margin:0 auto;padding:0 20px 24px;color:var(--
 {
   try {
     const last = JSON.parse(localStorage.getItem('thermal-last-printer'));
-    if (last && last.name) document.getElementById('last').textContent = `Last printer: ${last.name}`;
+    document.getElementById('last').textContent = [last && last.name ? `Last printer: ${last.name}` : '', 'Version ' + window.APP_VERSION].filter(Boolean).join(' · ');
   } catch (e) {}
 }
+</script>
+<script>
+/* auto-update: if a newer version is online, load it (once per version) instead of a cached copy */
+(function(){try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(n){n=(n||'').trim();if(!n||n===window.APP_VERSION)return;var k='upd-'+n+location.pathname;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1')}catch(e){}var u=new URL(location.href);u.searchParams.set('v',n);location.replace(u.toString())}).catch(function(){})}catch(e){}})();
 </script>
 </body>
 </html>
