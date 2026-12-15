@@ -585,33 +585,62 @@ if (SR) {
     return out;
   };
   const kill = r => { if (!r) return; r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch (err) {} };
-  const start = e => {
-    e.preventDefault();
-    if (holding) return;
-    holding = true; mic.classList.add('on');
-    try { mic.setPointerCapture(e.pointerId); } catch (err) {}
-    kill(rec);                       // shut down any session that is still finishing
-    const id = ++session;
-    let heard = '';
-    $('#q').value = '';
+  let st = null;   // current press: {id, prefix, heard, done, restarts, blocked}
+
+  // One recognizer run. While the button is held, a run that ends on its own is restarted and its words kept.
+  function listen(s) {
     const r = rec = new SR();
     r.lang = 'en-US'; r.interimResults = true; r.maxAlternatives = 1;
     r.continuous = !android;         // Android's continuous mode duplicates text
-    r.onresult = ev => { if (id !== session) return; heard = joinResults(ev.results); $('#q').value = heard; };
-    r.onerror = ev => { if (id !== session) return; if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') setMsg('Microphone blocked. Allow it for this site in Chrome settings.'); else if (ev.error !== 'no-speech' && ev.error !== 'aborted') setMsg('Voice error: ' + ev.error); };
-    r.onend = () => {
-      if (id !== session) return;
-      mic.classList.remove('on'); holding = false; rec = null;
-      if (heard.trim()) handleVoice(heard);
+    const began = Date.now();
+    r.onresult = ev => { if (s.id !== session) return; s.heard = (s.prefix + ' ' + joinResults(ev.results)).trim(); $('#q').value = s.heard; };
+    r.onerror = ev => {
+      if (s.id !== session) return;
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { s.blocked = true; setMsg('Microphone blocked. Allow it for this site in Chrome settings.'); }
+      else if (ev.error === 'network') { s.blocked = true; setMsg('Voice needs an internet connection.'); }
     };
-    setStatus('Listening…');
-    try { r.start(); } catch (err) { holding = false; mic.classList.remove('on'); }
+    r.onend = () => {
+      if (s.id !== session) return;
+      if (holding && !s.blocked && s.restarts < 30) {
+        s.prefix = s.heard; s.restarts++;
+        setTimeout(() => { if (s.id === session && holding) listen(s); }, Math.max(0, 250 - (Date.now() - began)));
+        return;
+      }
+      finish(s);
+    };
+    try { r.start(); } catch (err) { s.blocked = true; finish(s); }
+  }
+
+  // Runs exactly once per press: search with whatever was heard.
+  function finish(s) {
+    if (s.done || s.id !== session) return;
+    s.done = true; clearTimeout(s.timer);
+    kill(rec); rec = null;
+    mic.classList.remove('on'); holding = false;
+    setStatus(P.connected ? `Connected to ${P.name}` : 'Not connected');
+    const text = s.heard.trim();
+    if (text) handleVoice(text);
+    else if (!s.blocked) setMsg("Didn't catch that. Hold the mic while you speak, then let go.");
+  }
+
+  const start = e => {
+    e.preventDefault();
+    if (holding) return;
+    kill(rec); rec = null;           // a new press always starts fresh
+    holding = true; mic.classList.add('on');
+    try { mic.setPointerCapture(e.pointerId); } catch (err) {}
+    $('#q').value = '';
+    st = {id: ++session, prefix: '', heard: '', done: false, restarts: 0, blocked: false, timer: 0};
+    setStatus('Listening… let go to search');
+    listen(st);
   };
   const stop = () => {
     if (!holding) return;
     holding = false; mic.classList.remove('on');
+    const s = st;
     if (rec) try { rec.stop(); } catch (err) {}
-    setStatus(P.connected ? `Connected to ${P.name}` : 'Not connected');
+    // Search when the recognizer finishes, or after 1.5 s if Chrome never reports back.
+    s.timer = setTimeout(() => finish(s), 1500);
   };
   mic.addEventListener('pointerdown', start);
   mic.addEventListener('pointerup', stop);
