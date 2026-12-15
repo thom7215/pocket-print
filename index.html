@@ -100,7 +100,13 @@ h2{font-size:18px;margin:26px 0 10px}
   <div class="set">
     <div class="row"><label>Darkness <input type="range" id="s-dark" min="1" max="8" step="1"></label><span id="s-dark-v"></span></div>
     <div class="row"><label>Blank paper after print <input type="range" id="s-feed" min="0" max="200" step="10"></label><span id="s-feed-v"></span></div>
+    <div class="row"><label>Printer type <select id="s-proto"><option value="auto">Automatic</option><option value="cat">Cat printer</option><option value="escpos">ESC/POS</option></select></label></div>
     <div class="row"><label><input type="checkbox" id="s-flip"> Fix scrambled prints (flip bit order)</label></div>
+    <div id="infobox" hidden>
+      <p class="hint" style="margin-top:10px">Printer details (tap Copy and send these to whoever is helping you):</p>
+      <pre id="info" style="font:13px/1.4 'DM Mono',monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0"></pre>
+      <button type="button" id="copyinfo" style="border:2px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px;min-height:44px;font-weight:700">Copy</button>
+    </div>
     <div class="row"><button type="button" id="test" class="adds" style="all:unset;cursor:pointer;color:var(--acc2);font-weight:700;padding:8px 0">Print a test pattern</button></div>
     <p class="hint">Stickers: set about 8–12 mm of blank paper so the last line clears the tear bar. If prints come out faint, raise darkness; if they smudge or the printer stalls, lower it.</p>
   </div>
@@ -149,7 +155,7 @@ if (!Array.isArray(blocks) || !blocks.length) blocks = [
   {...DEFAULTS.line(), id:uid()},
   {...DEFAULTS.text(), id:uid(), text:'☐ water the plants\n☐ call grandma\n☐ buy coffee', size:30}
 ];
-settings = Object.assign({darkness:4, feed:80, flip:false}, settings || {});
+settings = Object.assign({darkness:4, feed:80, flip:false, proto:'auto'}, settings || {});
 
 function save() {
   try {
@@ -394,6 +400,12 @@ function showSettings() { sd.value = settings.darkness; sf.value = settings.feed
 sd.addEventListener('input', () => { settings.darkness = Number(sd.value); showSettings(); save(); });
 sf.addEventListener('input', () => { settings.feed = Number(sf.value); showSettings(); save(); });
 sx.addEventListener('change', () => { settings.flip = sx.checked; save(); });
+const sp = $('#s-proto'); sp.value = settings.proto;
+sp.addEventListener('change', () => { settings.proto = sp.value; save(); if (dev && dev.gatt.connected) { dev.gatt.disconnect(); setStatus('Printer type changed: tap Connect again'); } });
+$('#copyinfo').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#info').textContent); $('#copyinfo').textContent = 'Copied ✓'; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($('#info')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('#copyinfo').textContent = 'Selected: long-press to copy'; }
+});
 
 $('#dl').addEventListener('click', e => {
   e.preventDefault();
@@ -429,6 +441,44 @@ function buildJob(canvas) {
   return Uint8Array.from(out);
 }
 
+// Bluetooth services used by cheap thermal printers. The browser only lets us see services named here.
+const SERVICES = [0xae30, 0xaf30, 0xae00, 0xae3a, 0xff00, 0xff10, 0xffe0, 0xfff0, 0xfee7, 0x18f0, 0xabf0, 0xff80,
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '0000ae3b-0000-1000-8000-00805f9b34fb',
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
+let proto = 'cat';
+
+// ESC/POS raster job (GS v 0), sent in bands so small printer buffers keep up
+function buildEscpos(canvas) {
+  const out = [0x1B, 0x40], h = canvas.height;
+  const d = canvas.getContext('2d').getImageData(0, 0, W, h).data;
+  for (let y0 = 0; y0 < h; y0 += 128) {
+    const n = Math.min(128, h - y0);
+    out.push(0x1D, 0x76, 0x30, 0x00, BYTES, 0, n & 255, n >> 8);
+    for (let y = y0; y < y0 + n; y++) {
+      const row = new Array(BYTES).fill(0);
+      for (let x = 0; x < W; x++) if (d[(y * W + x) * 4] < 128) row[x >> 3] |= settings.flip ? 1 << (x & 7) : 0x80 >> (x & 7);
+      for (const v of row) out.push(v);
+    }
+  }
+  let f = Math.max(0, settings.feed | 0);
+  while (f > 0) { const s = Math.min(255, f); out.push(0x1B, 0x4A, s); f -= s; }
+  return Uint8Array.from(out);
+}
+
+function showInfo(name, found) {
+  const lines = [`Name: ${name || '(no name)'}`];
+  if (!found.length) lines.push('No known printer services found.');
+  for (const {s, chars} of found) {
+    lines.push(`Service ${s.uuid}`);
+    for (const c of chars) {
+      const p = c.properties, fl = ['read','write','writeWithoutResponse','notify','indicate'].filter(k => p[k]).join(',');
+      lines.push(`  char ${c.uuid} [${fl}]`);
+    }
+  }
+  $('#info').textContent = lines.join('\n');
+  $('#infobox').hidden = false;
+}
+
 let dev = null, tx = null, paused = false, busy = false, chunk = 120;
 const btn = $('#conn');
 function setStatus(t) { $('#status').firstChild.textContent = t; }
@@ -447,24 +497,48 @@ async function connect() {
   if (!navigator.bluetooth) return;
   try {
     setStatus('Choose your printer from the list…');
-    dev = await navigator.bluetooth.requestDevice({acceptAllDevices:true, optionalServices:[0xae30, 0xaf30]});
+    dev = await navigator.bluetooth.requestDevice({acceptAllDevices:true, optionalServices:SERVICES});
     dev.addEventListener('gattserverdisconnected', () => { tx = null; setConn(false); });
     setStatus('Connecting…');
     const server = await dev.gatt.connect();
-    let svc = null, base = 0xae;
-    for (const [u, b] of [[0xae30, 0xae], [0xaf30, 0xaf]]) { try { svc = await server.getPrimaryService(u); base = b; break; } catch (e) {} }
-    if (!svc) throw new Error("That device doesn't look like a Funny Print–style printer.");
-    tx = await svc.getCharacteristic((base << 8) | 0x01);
-    try {
-      const rx = await svc.getCharacteristic((base << 8) | 0x02);
-      await rx.startNotifications();
-      rx.addEventListener('characteristicvaluechanged', ev => {
-        const v = new Uint8Array(ev.target.value.buffer);
-        if (v[0] === 0x51 && v[1] === 0x78 && v[2] === 0xAE) paused = v[6] === 0x10; // printer flow control
-      });
-    } catch (e) {}
-    if (/^MXW/i.test(dev.name || '')) $('#warn').classList.add('show'), $('#warn').textContent = 'Heads up: MXW-series printers use a newer protocol that this app may not support yet.';
+    // Discover everything this printer exposes (only services listed in SERVICES are visible to the browser)
+    let svcs = [];
+    try { svcs = await server.getPrimaryServices(); } catch (e) {}
+    const found = [];
+    for (const s of svcs) {
+      let chars = [];
+      try { chars = await s.getCharacteristics(); } catch (e) {}
+      found.push({s, chars});
+    }
+    showInfo(dev.name, found);
+    const short = u => u.startsWith('0000') && u.endsWith('-0000-1000-8000-00805f9b34fb') ? u.slice(4, 8) : u;
+    const canWrite = c => c.properties.write || c.properties.writeWithoutResponse;
+    // 1) classic cat printer: service ae30/af30, write ae01/af01
+    let cat = null;
+    for (const {s, chars} of found) {
+      const su = short(s.uuid);
+      if (su === 'ae30' || su === 'af30') { cat = {tx: chars.find(c => short(c.uuid) === su.slice(0, 2) + '01'), rx: chars.find(c => short(c.uuid) === su.slice(0, 2) + '02')}; if (cat.tx) break; }
+    }
+    // 2) anything else writable → ESC/POS
+    let gen = null;
+    for (const {chars} of found) { const c = chars.find(canWrite); if (c) { gen = c; break; } }
+    const pref = settings.proto;
+    if (cat && cat.tx && pref !== 'escpos') {
+      proto = 'cat'; tx = cat.tx;
+      if (cat.rx) try {
+        await cat.rx.startNotifications();
+        cat.rx.addEventListener('characteristicvaluechanged', ev => {
+          const v = new Uint8Array(ev.target.value.buffer);
+          if (v[0] === 0x51 && v[1] === 0x78 && v[2] === 0xAE) paused = v[6] === 0x10; // printer flow control
+        });
+      } catch (e) {}
+    } else if (gen && pref !== 'cat') {
+      proto = 'escpos'; tx = gen;
+    } else {
+      throw new Error("Connected, but couldn't find a way to send data. Copy the printer details from settings and send them to me.");
+    }
     setConn(true, dev.name);
+    setStatus(`Connected to ${dev.name || 'printer'} · ${proto === 'cat' ? 'cat-printer mode' : 'ESC/POS mode'}`);
   } catch (e) {
     tx = null; setConn(false);
     if (e.name !== 'NotFoundError') setStatus(e.message || 'Could not connect');
@@ -498,7 +572,7 @@ async function doPrint(canvas) {
   if (busy) return;
   if (!tx) { await connect(); if (!tx) return; }
   busy = true; $('#print').disabled = true;
-  try { setStatus('Printing…'); await send(buildJob(canvas)); setStatus(`Printed ✓ · ${dev?.name || 'printer'}`); }
+  try { setStatus('Printing…'); await send(proto === 'escpos' ? buildEscpos(canvas) : buildJob(canvas)); setStatus(`Printed ✓ · ${dev?.name || 'printer'}`); }
   catch (e) { setStatus('Print failed: ' + (e.message || e)); }
   finally { busy = false; $('#print').disabled = false; }
 }
