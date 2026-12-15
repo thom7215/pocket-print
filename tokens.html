@@ -138,6 +138,7 @@ summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:
       <div class="ctl"><label>Blank paper after <input type="range" id="s-feed" min="0" max="200" step="10"></label><span id="s-feed-v" class="hint"></span></div>
       <div class="ctl"><label>Printer type <select id="s-proto"><option value="auto">Automatic</option><option value="lx">Funny Print LX (LX-D01…)</option><option value="cat">Cat printer</option><option value="escpos">ESC/POS</option></select></label></div>
       <div class="ctl"><label><input type="checkbox" id="s-flip"> Fix scrambled prints</label></div>
+      <p class="hint" id="autohint" hidden>To reconnect automatically when the app opens: in Chrome on your phone, go to <b>chrome://flags</b>, turn on <b>Experimental Web Platform features</b> and <b>Use the new permissions backend for Web Bluetooth</b>, then restart Chrome and connect once more.</p>
       <pre id="info" hidden></pre>
     </details>
   </div>
@@ -500,7 +501,8 @@ $('#cplus').addEventListener('click', () => { copies = Math.min(20, copies + 1);
 function setStatus(t) { $('#stext').textContent = t; }
 P.on('status', setStatus);
 P.on('progress', v => { const p = $('#prog'); p.classList.toggle('show', v > 0 && v < 1); p.querySelector('i').style.width = (v * 100).toFixed(1) + '%'; });
-P.on('connection', on => { $('#conn').classList.toggle('on', on); $('#conn b').textContent = on ? (P.name || 'Printer') : 'Connect printer'; });
+const label = on => { $('#conn').classList.toggle('on', on); $('#conn b').textContent = on ? (P.name || 'Printer') : (P.lastName ? `Reconnect ${P.lastName}` : 'Connect printer'); };
+P.on('connection', label);
 if (!P.supported) { const w = $('#warn'); w.hidden = false; w.textContent = /iPhone|iPad/.test(navigator.userAgent) ? "iPhone browsers can't use Bluetooth printers. Use Chrome on Android, or the Bluefy browser." : "This browser can't use Bluetooth. Open this page in Chrome."; }
 
 async function connect() {
@@ -689,6 +691,14 @@ async function handleVoice(text) {
 window.__parseSpeech = parseSpeech; window.__handleVoice = handleVoice;
 
 renderRecent();
+
+// Reconnect to the last printer when the app opens
+label(false);
+$('#autohint').hidden = !P.supported || P.canAutoReconnect;
+if (P.supported && P.lastName) P.reconnect({proto: S.proto}).then(r => {
+  if (P.info) { $('#info').hidden = false; $('#info').textContent = P.info; }
+  if (r === 'needs-tap') setStatus(`Tap “Reconnect ${P.lastName}” to connect`);
+});
 }
 </script>
 </body>

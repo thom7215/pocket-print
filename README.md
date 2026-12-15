@@ -18,6 +18,13 @@ Tip: in Chrome's ⋮ menu choose **Add to Home screen** to open it like an app.
 
 > Web Bluetooth needs an `https://` page, so the file won't connect if opened straight from your phone's storage. iPhone browsers don't support Web Bluetooth (the Bluefy browser does).
 
+## Reconnecting
+
+Both apps remember the last printer. If it drops out (sleeps, goes out of range), they reconnect on their own. On opening the app, the Connect button becomes **Reconnect LX-D01**, so it's one tap. For a fully automatic reconnect on startup, turn on these two settings in `chrome://flags` (Chrome's `getDevices()` support is still behind them), restart Chrome, and connect once:
+
+- **Experimental Web Platform features**
+- **Use the new permissions backend for Web Bluetooth**
+
 ## Troubleshooting
 
 - **Prints scrambled in small vertical strips:** tick *Fix scrambled prints* in settings.
