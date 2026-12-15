@@ -1,0 +1,24 @@
+# Pocket Print
+
+A small web app for printing on 57mm Bluetooth thermal "cat printers", the kind normally used with the **Funny Print** app.
+
+Build a print from blocks (text, pictures, QR codes, lines, spacing), preview it dot for dot, and send it straight to the printer over Bluetooth.
+
+## Use it
+
+Open the GitHub Pages link in **Chrome on Android** (or Chrome/Edge on a computer), tap **Connect printer**, and choose your printer from the list. Close the Funny Print app first so it releases the printer.
+
+Tip: in Chrome's ⋮ menu choose **Add to Home screen** to open it like an app.
+
+> Web Bluetooth needs an `https://` page, so the file won't connect if opened straight from your phone's storage. iPhone browsers don't support Web Bluetooth (the Bluefy browser does).
+
+## Troubleshooting
+
+- **Prints scrambled in small vertical strips:** tick *Fix scrambled prints* in settings.
+- **Faint print:** raise *Darkness*. **Stalls or smudges:** lower it.
+- **Stickers:** set 8–12 mm of blank paper after printing so the end clears the tear bar.
+- **MXW-series printers** use a newer protocol that isn't supported yet.
+
+## How it works
+
+Everything is in `index.html`: no build step, no server. It speaks the reverse-engineered cat-printer BLE protocol (service `0xAE30`, write characteristic `0xAE01`, packets framed `51 78 … CRC8 FF`, 384 dots per line), with thanks to the [rbaron/catprinter](https://github.com/rbaron/catprinter) and [NaitLee/Cat-Printer](https://github.com/NaitLee/Cat-Printer) projects.
