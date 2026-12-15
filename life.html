@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Game mode · Token Printer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Cinzel:wght@700&family=DM+Sans:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+:root{--acc:#ff4f2e;--sheet:#1b1b1f;--line:#34343c;--mute:#a4a4ae}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:#000;color:#fff;font:16px/1.45 "DM Sans",system-ui,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#board{position:fixed;inset:0;display:grid;gap:4px;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.pl{position:relative;overflow:hidden;background:var(--c);border-radius:14px}
+.pl .in{position:absolute;left:50%;top:50%;width:var(--iw);height:var(--ih);transform:translate(-50%,-50%) rotate(var(--r));display:flex}
+.zone{flex:1;border:0;background:transparent;color:rgba(255,255,255,.5);font-size:clamp(28px,8vmin,56px);font-weight:700;display:flex;align-items:center;padding:0 6%;touch-action:none}
+.zone.minus{justify-content:flex-start}.zone.plus{justify-content:flex-end}
+.zone:active{background:rgba(0,0,0,.12)}
+.life{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-family:"Archivo Black",sans-serif;line-height:1;font-variant-numeric:tabular-nums}
+.life.low{color:#fff;text-shadow:0 0 18px rgba(0,0,0,.5)}
+.delta{position:absolute;left:50%;top:12%;transform:translateX(-50%);font-weight:700;font-size:clamp(18px,5vmin,30px);pointer-events:none;opacity:0;transition:opacity .25s}
+.delta.show{opacity:1}
+.who{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);font-size:14px;font-weight:700;opacity:.75;pointer-events:none;white-space:nowrap}
+.rot{position:absolute;right:8px;bottom:8px;width:40px;height:40px;border:0;border-radius:50%;background:rgba(0,0,0,.18);color:#fff;font-size:18px}
+</style>
+<div id="board" aria-label="Life counters"></div>
+
+<style>
+#hub{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:10px;z-index:5;pointer-events:none}
+#hub>*{pointer-events:auto}
+body.solo #hub{top:auto;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%)}
+body.solo #caption{top:auto;bottom:calc(130px + env(safe-area-inset-bottom))}
+#mic{width:84px;height:84px;border-radius:50%;border:5px solid #000;background:#fff;color:#111;display:grid;place-items:center;touch-action:none;-webkit-touch-callout:none;position:relative;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+#mic svg{width:34px;height:34px}
+#mic.on{background:var(--acc);color:#fff}
+#mic.on::after{content:"";position:absolute;inset:-10px;border-radius:50%;border:4px solid var(--acc);animation:pulse 1s ease-out infinite}
+@keyframes pulse{from{opacity:1;transform:scale(.9)}to{opacity:0;transform:scale(1.35)}}
+.hb{width:48px;height:48px;border-radius:50%;border:4px solid #000;background:#26262c;color:#fff;display:grid;place-items:center;font-size:20px;box-shadow:0 4px 14px rgba(0,0,0,.4);position:relative}
+.hb svg{width:22px;height:22px}
+#pdot::after{content:"";position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#8a8a94;border:2px solid #26262c}
+#pdot.on::after{background:#2bd46b}
+#caption{position:fixed;left:50%;top:calc(50% + 62px);transform:translateX(-50%);z-index:5;background:rgba(0,0,0,.82);border-radius:14px;padding:10px 16px;max-width:min(90vw,420px);text-align:center;font-weight:700;font-size:18px;pointer-events:none}
+#caption small{display:block;font-weight:400;font-size:14px;color:#c9c9d2}
+</style>
+<div id="hub">
+  <button class="hb" id="pdot" type="button" aria-label="Printer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button id="mic" type="button" aria-label="Hold to talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <button class="hb" id="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+</div>
+<div id="caption" hidden></div>
+
+<style>
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.88);display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top)) 0 calc(12px + env(safe-area-inset-bottom))}
+.sh-top{display:flex;align-items:center;gap:10px;padding:0 16px}
+.sh-top p{flex:1;margin:0;color:#c9c9d2;font-size:15px}
+.x{width:44px;height:44px;border-radius:50%;border:0;background:#26262c;color:#fff;font-size:20px}
+#track{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;min-height:0}
+#track::-webkit-scrollbar{display:none}
+.sl{flex:0 0 100%;min-width:0;scroll-snap-align:center;display:grid;place-items:center;padding:12px 18px;margin:0}
+.sl img{max-width:100%;max-height:100%;aspect-ratio:488/680;width:auto;height:100%;object-fit:contain;border-radius:4.5%/3.2%;background:#26262c;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.sh-info{text-align:center;padding:0 16px}
+.sh-info b{display:block;font-size:20px}
+.sh-info span{color:var(--mute);font-size:14px}
+.nav{display:flex;justify-content:center;gap:8px;margin:6px 0}
+.nav button{width:44px;height:44px;border-radius:50%;border:0;background:#26262c;color:#fff;font-size:18px}
+.sh-act{display:flex;justify-content:center;align-items:center;gap:12px;padding:6px 16px}
+.copies{display:flex;align-items:center;background:#26262c;border-radius:999px}
+.copies button{border:0;background:transparent;width:48px;height:48px;font-size:22px;color:#fff}
+.copies b{min-width:2em;text-align:center;font-size:18px}
+.pbtn{border:0;background:var(--acc);color:#fff;font-weight:700;font-size:20px;padding:12px 38px;border-radius:999px;min-height:52px}
+.pbtn:disabled{opacity:.5}
+.pstat{text-align:center;color:#c9c9d2;font-size:14px;margin:6px 16px 0;min-height:1.4em}
+.prog{height:5px;background:#34343c;border-radius:3px;overflow:hidden;margin:6px auto 0;width:min(320px,70%);visibility:hidden}
+.prog.show{visibility:visible}
+.prog i{display:block;height:100%;width:0;background:var(--acc)}
+</style>
+<div class="sheet" id="cards" hidden role="dialog" aria-label="Tokens">
+  <div class="sh-top"><p id="heard"></p><button class="x" id="cclose" type="button" aria-label="Close">✕</button></div>
+  <div id="track"></div>
+  <div class="sh-info"><b id="cname"></b><span id="cidx"></span></div>
+  <div class="nav"><button type="button" id="prev" aria-label="Previous token">←</button><button type="button" id="next" aria-label="Next token">→</button></div>
+  <div class="sh-act">
+    <div class="copies" aria-label="Copies"><button type="button" id="cminus" aria-label="Fewer copies">−</button><b id="ccount">1</b><button type="button" id="cplus" aria-label="More copies">+</button></div>
+    <button class="pbtn" id="pbtn" type="button">Print</button>
+  </div>
+  <div class="prog" id="prog"><i></i></div>
+  <p class="pstat" id="pstat"></p>
+</div>
+
+<style>
+#settings{overflow-y:auto;background:rgba(0,0,0,.92)}
+.panel{width:min(560px,100%);margin:0 auto;padding:4px 18px 30px;user-select:text}
+.panel h2{font:26px/1.1 "Archivo Black",sans-serif;margin:8px 0 4px}
+.panel h3{font-size:15px;color:var(--mute);margin:24px 0 8px;font-weight:700}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:10px 0}
+.row label{display:flex;align-items:center;gap:8px;color:#d8d8de;font-size:15px}
+.seg{display:inline-flex;background:#26262c;border-radius:12px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:10px 16px;min-height:46px;color:#fff;font-weight:700}
+.seg button.on{background:var(--acc)}
+.num{width:90px;border:1px solid var(--line);border-radius:10px;padding:10px;background:#26262c;font-size:16px}
+select{border:1px solid var(--line);border-radius:10px;padding:10px;background:#26262c;font-size:16px}
+input[type=range]{accent-color:var(--acc);width:130px}
+input[type=checkbox]{accent-color:var(--acc);width:22px;height:22px}
+.big{border:0;background:var(--acc);color:#fff;font-weight:700;font-size:18px;padding:14px 26px;border-radius:999px;min-height:52px}
+.ghost{border:2px solid var(--line);background:transparent;color:#fff;font-weight:700;padding:10px 18px;border-radius:999px;min-height:46px}
+.hint{color:var(--mute);font-size:14px;margin:6px 0}
+.links{display:flex;gap:18px;margin-top:26px}
+.links a{color:#c9c9d2}
+#pinfo{color:#d8d8de;font-size:15px}
+</style>
+<div class="sheet" id="settings" hidden role="dialog" aria-label="Settings">
+  <div class="panel">
+    <div class="row" style="justify-content:space-between"><h2 id="stitle">New game</h2><button class="x" id="sclose" type="button" aria-label="Close">✕</button></div>
+
+    <h3>Players</h3>
+    <div class="row"><span class="seg" id="g-players"><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button></span></div>
+    <h3>Starting life</h3>
+    <div class="row"><span class="seg" id="g-life"><button type="button" data-v="20">20</button><button type="button" data-v="25">25</button><button type="button" data-v="30">30</button><button type="button" data-v="40">40</button></span>
+      <label>Other <input class="num" id="g-custom" type="number" inputmode="numeric" min="1" max="999"></label></div>
+    <div class="row"><button class="big" id="start" type="button">Start game</button></div>
+    <p class="hint">Tap the right side of a counter to gain life, the left side to lose it. Hold to change it faster. Use ⟳ to turn a counter toward its player.</p>
+
+    <div id="printset">
+      <h3>Printer</h3>
+      <div class="row"><span id="pinfo">Not connected</span><button class="ghost" id="pconn" type="button">Connect</button></div>
+      <div class="row"><label>Printer type <select id="p-proto"><option value="auto">Automatic</option><option value="lx">Funny Print LX (LX-D01…)</option><option value="cat">Cat printer</option><option value="escpos">ESC/POS</option></select></label></div>
+
+      <h3>Default print settings</h3>
+      <div class="row"><span class="seg" id="p-layout"><button type="button" data-v="full">Full card</button><button type="button" data-v="clean">Clean &amp; readable</button></span></div>
+      <div class="row" id="p-cleanopts"><label><input type="checkbox" id="p-art"> Art</label><label><input type="checkbox" id="p-cardh"> Card height</label></div>
+      <div class="row"><span class="seg" id="p-dither"><button type="button" data-v="floyd">Photo</button><button type="button" data-v="atkinson">Crisp</button></span></div>
+      <div class="row"><label>Brightness <input type="range" id="p-br" min="-80" max="80" step="5"></label><label>Contrast <input type="range" id="p-ct" min="-40" max="100" step="5"></label></div>
+      <div class="row"><label>Copies <input class="num" id="p-copies" type="number" inputmode="numeric" min="1" max="20"></label></div>
+      <div class="row"><label>Darkness <input type="range" id="p-dark" min="1" max="8"></label><span class="hint" id="p-dark-v"></span></div>
+      <div class="row"><label>Blank paper after <input type="range" id="p-feed" min="0" max="200" step="10"></label><span class="hint" id="p-feed-v"></span></div>
+      <div class="row"><label><input type="checkbox" id="p-flip"> Fix scrambled prints</label></div>
+    </div>
+
+    <div class="links"><a href="tokens.html">Token Printer</a><a href="index.html">Menu</a></div>
+  </div>
+</div>
+
+<script src="printer.js"></script>
+<script src="tokenkit.js"></script>
+<script>
+{
+const P = window.ThermalPrinter, K = window.TokenKit;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const load = (k, d) => { try { return Object.assign(d, JSON.parse(localStorage.getItem(k)) || {}); } catch (e) { return d; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+/* ---------- state ---------- */
+const COLORS = ['#e8432a', '#2f6fde', '#9b3fd1', '#d98a00'];
+const ROT = {1:[0], 2:[180,0], 3:[180,90,270], 4:[180,180,0,0]};
+const AREAS = {1:'"a"', 2:'"a" "b"', 3:'"a a" "b c"', 4:'"a b" "c d"'};
+const hadGame = !!localStorage.getItem('life-game');
+const G = load('life-game', {players:2, start:20, life:[20,20], rot:[180,0]});
+// print defaults: start from the Token Printer's settings the first time
+let tp = {}; try { tp = JSON.parse(localStorage.getItem('tp-settings')) || {}; } catch (e) {}
+const L = load('life-print', {layout: tp.layout || 'full', art: tp.art ?? true, cardh: tp.cardh ?? true, dither: tp.dither || 'floyd', br: tp.br ?? 0, ct: tp.ct ?? 10,
+  copies: 1, darkness: tp.darkness || 4, feed: tp.feed ?? 80, flip: !!tp.flip, proto: tp.proto || 'auto'});
+const saveG = () => store('life-game', G), saveL = () => store('life-print', L);
+
+/* ---------- board ---------- */
+const board = $('#board');
+let sizers = [];
+function buildBoard() {
+  const n = G.players;
+  document.body.classList.toggle('solo', n === 1);
+  board.style.gridTemplateAreas = AREAS[n];
+  board.style.gridTemplateRows = n === 1 ? '1fr' : '1fr 1fr';
+  board.style.gridTemplateColumns = n >= 3 ? '1fr 1fr' : '1fr';
+  board.innerHTML = G.life.map((v, i) => `
+    <section class="pl" style="--c:${COLORS[i]};grid-area:${'abcd'[i]}" data-i="${i}">
+      <div class="in">
+        <button type="button" class="zone minus" data-d="-1" aria-label="Player ${i + 1} lose 1 life">−</button>
+        <button type="button" class="zone plus" data-d="1" aria-label="Player ${i + 1} gain 1 life">+</button>
+        <div class="life"></div>
+        <div class="delta"></div>
+        <div class="who">Player ${i + 1}</div>
+        <button type="button" class="rot" aria-label="Turn player ${i + 1}'s counter">⟳</button>
+      </div>
+    </section>`).join('');
+  sizers.forEach(o => o.disconnect());
+  sizers = [...board.children].map((pl, i) => { const ro = new ResizeObserver(() => size(pl, i)); ro.observe(pl); return ro; });
+  G.life.forEach((_, i) => paint(i));
+}
+function size(pl, i) {
+  const w = pl.clientWidth, h = pl.clientHeight, r = ((G.rot[i] % 360) + 360) % 360, side = r === 90 || r === 270;
+  const iw = side ? h : w, ih = side ? w : h, inn = pl.querySelector('.in');
+  inn.style.setProperty('--iw', iw + 'px'); inn.style.setProperty('--ih', ih + 'px'); inn.style.setProperty('--r', r + 'deg');
+  pl.querySelector('.life').style.fontSize = Math.min(ih * 0.5, iw * 0.34) + 'px';
+}
+const deltas = [], deltaT = [];
+function paint(i) {
+  const pl = board.children[i]; if (!pl) return;
+  const lf = pl.querySelector('.life'); lf.textContent = G.life[i]; lf.classList.toggle('low', G.life[i] <= 5);
+  const d = pl.querySelector('.delta');
+  if (deltas[i]) { d.textContent = (deltas[i] > 0 ? '+' : '−') + Math.abs(deltas[i]); d.classList.add('show'); }
+  else d.classList.remove('show');
+}
+function change(i, by) {
+  G.life[i] += by; deltas[i] = (deltas[i] || 0) + by; paint(i); saveG();
+  clearTimeout(deltaT[i]); deltaT[i] = setTimeout(() => { deltas[i] = 0; paint(i); }, 1800);
+}
+// tap = ±1, hold = keeps going (faster after a moment)
+let rep = null;
+board.addEventListener('pointerdown', e => {
+  const z = e.target.closest('.zone'); if (!z) return;
+  e.preventDefault();
+  const i = +z.closest('.pl').dataset.i, d = +z.dataset.d;
+  change(i, d);
+  let n = 0;
+  clearInterval(rep?.iv); clearTimeout(rep?.t);
+  rep = {t: setTimeout(() => { rep.iv = setInterval(() => { n++; change(i, d * (n > 12 ? 5 : 1)); }, 140); }, 450)};
+});
+const endRep = () => { if (rep) { clearTimeout(rep.t); clearInterval(rep.iv); rep = null; } };
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => board.addEventListener(t, endRep));
+board.addEventListener('contextmenu', e => e.preventDefault());
+board.addEventListener('click', e => {
+  const r = e.target.closest('.rot'); if (!r) return;
+  const pl = r.closest('.pl'), i = +pl.dataset.i;
+  G.rot[i] = (G.rot[i] + 90) % 360; saveG(); size(pl, i);
+});
+
+function newGame(players, start) {
+  G.players = players; G.start = start;
+  G.life = Array(players).fill(start); G.rot = ROT[players].slice();
+  deltas.length = 0; saveG(); buildBoard();
+}
+
+/* ---------- keep the screen on during a game ---------- */
+let wake = null;
+async function keepAwake() { try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+
+/* ---------- settings sheet ---------- */
+const sheetS = $('#settings');
+let pick = {players: G.players, start: G.start};
+function segPaint(sel, val) { for (const b of $(sel).querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === String(val)); }
+function openSettings(setup) {
+  pick = {players: G.players, start: G.start};
+  $('#stitle').textContent = setup ? 'New game' : 'Settings';
+  $('#start').textContent = setup ? 'Start game' : 'Start new game';
+  $('#sclose').hidden = setup;
+  segPaint('#g-players', pick.players); segPaint('#g-life', pick.start);
+  $('#g-custom').value = [20, 25, 30, 40].includes(pick.start) ? '' : pick.start;
+  sheetS.hidden = false;
+}
+$('#g-players').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; pick.players = +b.dataset.v; segPaint('#g-players', pick.players); });
+$('#g-life').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; pick.start = +b.dataset.v; $('#g-custom').value = ''; segPaint('#g-life', pick.start); });
+$('#g-custom').addEventListener('input', () => { const v = parseInt($('#g-custom').value, 10); if (v > 0) { pick.start = Math.min(999, v); segPaint('#g-life', pick.start); } });
+$('#start').addEventListener('click', () => { newGame(pick.players, pick.start); sheetS.hidden = true; keepAwake(); });
+$('#sclose').addEventListener('click', () => { sheetS.hidden = true; });
+$('#gear').addEventListener('click', () => openSettings(false));
+
+// default print settings
+function bindSeg(sel, key, after) { segPaint(sel, L[key]); $(sel).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; L[key] = b.dataset.v; segPaint(sel, L[key]); saveL(); after && after(); }); }
+const cleanOpts = () => { $('#p-cleanopts').hidden = L.layout !== 'clean'; };
+bindSeg('#p-layout', 'layout', cleanOpts); bindSeg('#p-dither', 'dither'); cleanOpts();
+const bindChk = (sel, key) => { const el = $(sel); el.checked = !!L[key]; el.addEventListener('change', () => { L[key] = el.checked; saveL(); }); };
+bindChk('#p-art', 'art'); bindChk('#p-cardh', 'cardh'); bindChk('#p-flip', 'flip');
+const showP = () => { $('#p-dark-v').textContent = L.darkness + ' / 8'; $('#p-feed-v').textContent = Math.round(L.feed / 8) + ' mm'; };
+const bindRange = (sel, key) => { const el = $(sel); el.value = L[key]; el.addEventListener('input', () => { L[key] = +el.value; saveL(); showP(); }); };
+bindRange('#p-br', 'br'); bindRange('#p-ct', 'ct'); bindRange('#p-dark', 'darkness'); bindRange('#p-feed', 'feed'); showP();
+$('#p-copies').value = L.copies;
+$('#p-copies').addEventListener('input', () => { const v = parseInt($('#p-copies').value, 10); if (v > 0) { L.copies = Math.min(20, v); saveL(); } });
+$('#p-proto').value = L.proto;
+$('#p-proto').addEventListener('change', () => { L.proto = $('#p-proto').value; saveL(); if (P.connected) P.disconnect(); });
+
+/* ---------- printer ---------- */
+function printerUI() {
+  $('#pdot').classList.toggle('on', P.connected);
+  $('#pinfo').textContent = P.connected ? `Connected to ${P.name}` : (P.lastName ? `Last printer: ${P.lastName}` : 'Not connected');
+  $('#pconn').textContent = P.connected ? 'Disconnect' : (P.lastName ? `Reconnect ${P.lastName}` : 'Connect');
+}
+let lastStatus = '';
+P.on('status', t => { lastStatus = t; if (!$('#cards').hidden) $('#pstat').textContent = t; });
+P.on('connection', printerUI);
+P.on('progress', v => { const p = $('#prog'); p.classList.toggle('show', v > 0 && v < 1); p.querySelector('i').style.width = (v * 100).toFixed(1) + '%'; });
+async function connect() { try { await P.connect({proto: L.proto}); } catch (e) { lastStatus = e.message || 'Could not connect'; $('#pstat').textContent = lastStatus; } printerUI(); }
+$('#pconn').addEventListener('click', () => P.connected ? P.disconnect() : connect());
+$('#pdot').addEventListener('click', () => { if (!P.connected) connect(); else openSettings(false); });
+
+/* ---------- card viewer ---------- */
+const sheetC = $('#cards'), track = $('#track');
+let slides = [], next = null, copies = 1, loadingMore = false;
+function slideHTML(s, k) { const img = s.face.image_uris?.normal || s.card.image_uris?.normal || ''; return `<figure class="sl" data-k="${k}"><img src="${esc(img)}" alt="${esc(s.face.name)}" loading="${k < 2 ? 'eager' : 'lazy'}" draggable="false"></figure>`; }
+const toSlides = list => list.flatMap(c => K.faces(c).map(face => ({card: c, face})));
+const curIx = () => Math.max(0, Math.min(slides.length - 1, Math.round(track.scrollLeft / Math.max(1, track.clientWidth))));
+function info() {
+  const i = curIx(), s = slides[i]; if (!s) return;
+  $('#cname').textContent = s.face.name + (K.ptOf(s.face) ? ` · ${K.ptOf(s.face)}` : '');
+  $('#cidx').textContent = `${i + 1} of ${next ? slides.length + '+' : slides.length} · ${(s.card.set || '').toUpperCase()}${slides.length > 1 ? ' · swipe for more' : ''}`;
+  $('#prev').disabled = i === 0; $('#next').disabled = i >= slides.length - 1 && !next;
+  if (next && i >= slides.length - 3) more();
+}
+async function more() {
+  if (loadingMore || !next) return; loadingMore = true;
+  try { const r = await K.sf(next); next = r.has_more ? r.next_page : null; const add = toSlides(r.data), k0 = slides.length; slides = slides.concat(add); track.insertAdjacentHTML('beforeend', add.map((s, j) => slideHTML(s, k0 + j)).join('')); }
+  catch (e) { next = null; }
+  loadingMore = false; info();
+}
+let scrollT = 0;
+track.addEventListener('scroll', () => { cancelAnimationFrame(scrollT); scrollT = requestAnimationFrame(info); }, {passive: true});
+const go = d => { const i = Math.max(0, Math.min(slides.length - 1, curIx() + d)); track.children[i]?.scrollIntoView({behavior: 'smooth', inline: 'center', block: 'nearest'}); };
+$('#prev').addEventListener('click', () => go(-1));
+$('#next').addEventListener('click', () => go(1));
+document.addEventListener('keydown', e => { if (sheetC.hidden) return; if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); if (e.key === 'Escape') sheetC.hidden = true; });
+$('#cclose').addEventListener('click', () => { sheetC.hidden = true; });
+const showCopies = () => { $('#ccount').textContent = copies; };
+$('#cminus').addEventListener('click', () => { copies = Math.max(1, copies - 1); showCopies(); });
+$('#cplus').addEventListener('click', () => { copies = Math.min(20, copies + 1); showCopies(); });
+
+function openCards(heard, list, nxt, firstCopies) {
+  slides = toSlides(list); next = nxt;
+  track.innerHTML = slides.map(slideHTML).join('');
+  track.scrollLeft = 0;
+  copies = firstCopies || L.copies || 1; showCopies();
+  $('#heard').textContent = heard;
+  $('#pstat').textContent = P.connected ? `Ready to print on ${P.name}` : (P.lastName ? `Print will reconnect to ${P.lastName}` : 'Print will ask you to pick your printer');
+  sheetC.hidden = false;
+  requestAnimationFrame(info);
+}
+
+$('#pbtn').addEventListener('click', async () => {
+  const s = slides[curIx()]; if (!s || P.busy) return;
+  const btn = $('#pbtn'), stat = $('#pstat');
+  if (!P.connected) { await connect(); if (!P.connected) return; }
+  btn.disabled = true;
+  try {
+    stat.textContent = 'Getting it ready…';
+    const r = await K.render(s.face, L);
+    for (let k = 1; k <= copies; k++) {
+      stat.textContent = copies > 1 ? `Printing ${k} of ${copies}…` : 'Printing…';
+      await P.print(r.canvas, {darkness: L.darkness, feed: L.feed, flip: L.flip});
+      if (k < copies) await sleep(600);
+    }
+    stat.textContent = `Printed ${copies > 1 ? copies + '× ' : ''}${s.face.name} ✓${r.artOk ? '' : ' (art unavailable, printed text only)'}`;
+  } catch (e) { stat.textContent = 'Print failed: ' + (e.message || e); }
+  finally { btn.disabled = false; }
+});
+
+/* ---------- push-to-talk in the middle ---------- */
+const cap = $('#caption');
+function caption(main, sub) { cap.innerHTML = esc(main) + (sub ? `<small>${esc(sub)}</small>` : ''); cap.hidden = false; }
+let capT = 0;
+const hideCaption = (ms = 0) => { clearTimeout(capT); capT = setTimeout(() => { cap.hidden = true; }, ms); };
+
+async function handleVoice(text) {
+  const v = K.parseSpeech(text);
+  if (!v.query) { caption(`“${text}”`, "Couldn't find a token in that. Try again."); hideCaption(3000); return; }
+  caption('Searching…', `“${v.query}”`);
+  try {
+    const r = await K.search(v.query, v.mode);
+    if (!r.list.length) { caption(r.card ? `${r.card.name} doesn't make tokens` : 'No tokens found', `“${text}”`); hideCaption(3000); return; }
+    let list = r.list;
+    if (v.mode === 'token') { const best = K.bestMatch(list, v.words); list = [best, ...list.filter(c => c !== best)]; }
+    hideCaption();
+    openCards(r.card ? `Tokens from ${r.card.name}` : `Heard “${text}” · ${r.total} found`, list, r.next, v.copies);
+  } catch (e) {
+    caption(e.status === 404 ? (v.mode === 'card' ? `Couldn't find a card called “${v.query}”` : `No tokens match “${v.query}”`) : 'Search failed', e.status === 404 ? 'Try again' : e.message);
+    hideCaption(3500);
+  }
+}
+let heardNow = '';
+if (K.speechSupported) {
+  K.createPTT($('#mic'), {
+    onStart() { heardNow = ''; caption('Listening…', 'let go to search'); },
+    onText(t) { heardNow = t; caption(t, 'let go to search'); },
+    onRelease() { caption(heardNow || 'Got it…', 'searching…'); },
+    onError(m) { caption(m); hideCaption(4000); },
+    onDone(text, blocked) { if (text) handleVoice(text); else if (!blocked) { caption("Didn't catch that", 'Hold the mic while you speak, then let go.'); hideCaption(2500); } }
+  });
+} else {
+  $('#mic').addEventListener('click', () => { caption('Voice needs Chrome', 'Open this page in Chrome to use the mic.'); hideCaption(3000); });
+}
+window.__handleVoice = handleVoice;
+
+/* ---------- start ---------- */
+buildBoard();
+printerUI();
+if (!hadGame) openSettings(true); else keepAwake();
+if (P.supported && P.lastName) P.reconnect({proto: L.proto}).then(printerUI);
+}
+</script>
+</body>
+</html>

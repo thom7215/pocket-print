@@ -9,12 +9,19 @@ Build a print from blocks (text, pictures, QR codes, lines, spacing), preview it
 - `index.html`: start menu, pick **Printer** or **Token Printer**
 - `printer.html`: build and print notes, lists, pictures, QR codes
 - `tokens.html`: Token Printer
+- `life.html`: Game mode (life counter + voice token printing)
 
 ## Token Printer
 
 `tokens.html` prints any Magic: The Gathering token. Search by name ("Treasure", "1/1 Soldier", "flying Spirit") or by the card that makes it, pick an art version, and print it as the full card image or a clean, readable layout, with as many copies as you need.
 
 **Voice:** hold the mic button and say what you want: "three treasures", "two one-one soldiers", "a four four angel", or "tokens from Bitterblossom". Start with "print" ("print five two-two zombies") to print right away when the printer is connected. Uses Chrome's built-in speech recognition. Card data and images come from [Scryfall](https://scryfall.com); card images and text are ™ & © Wizards of the Coast. Shared printer code lives in `printer.js`.
+
+## Game mode
+
+`life.html` (the **Game mode** button in the Token Printer) is a life counter for 1–4 players with a starting life of your choice. Tap the right side of a counter to gain life, the left side to lose it, or hold to change it quickly; ⟳ turns a counter toward its player. Hold the mic in the middle and say a token: the matching cards pop up, swipe to browse, and tap **Print**. The gear holds game setup, the printer connection, and the default print settings for game mode. Life totals are kept if the page reloads, and the screen stays on during a game.
+
+Shared code: `printer.js` (Bluetooth printing), `tokenkit.js` (Scryfall search, speech parsing, push-to-talk, token rendering).
 
 ## Use it
 
