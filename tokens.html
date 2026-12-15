@@ -585,6 +585,25 @@ if (SR) {
     return out;
   };
   const kill = r => { if (!r) return; r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch (err) {} };
+  // Feedback: rising chirp + buzz when listening starts, falling chirp + double buzz on release.
+  let actx = null;
+  function chirp(up) {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(up ? 620 : 900, t);
+      o.frequency.exponentialRampToValueAtTime(up ? 980 : 520, t + 0.12);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.3, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g).connect(actx.destination);
+      o.start(t); o.stop(t + 0.18);
+    } catch (err) {}
+    try { navigator.vibrate && navigator.vibrate(up ? 30 : [20, 50, 20]); } catch (err) {}
+    window.__chirps = (window.__chirps || '') + (up ? '↑' : '↓');
+  }
   let st = null;   // current press: {id, prefix, heard, done, restarts, blocked}
 
   // One recognizer run. While the button is held, a run that ends on its own is restarted and its words kept.
@@ -627,7 +646,7 @@ if (SR) {
     e.preventDefault();
     if (holding) return;
     kill(rec); rec = null;           // a new press always starts fresh
-    holding = true; mic.classList.add('on');
+    holding = true; mic.classList.add('on'); chirp(true);
     try { mic.setPointerCapture(e.pointerId); } catch (err) {}
     $('#q').value = '';
     st = {id: ++session, prefix: '', heard: '', done: false, restarts: 0, blocked: false, timer: 0};
@@ -636,7 +655,7 @@ if (SR) {
   };
   const stop = () => {
     if (!holding) return;
-    holding = false; mic.classList.remove('on');
+    holding = false; mic.classList.remove('on'); chirp(false);
     const s = st;
     if (rec) try { rec.stop(); } catch (err) {}
     // Search when the recognizer finishes, or after 1.5 s if Chrome never reports back.
