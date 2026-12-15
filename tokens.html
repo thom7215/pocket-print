@@ -571,20 +571,48 @@ function bestMatch(arr, words) {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SR) {
   const mic = $('#mic'); mic.hidden = false; $('#voicehint').hidden = false;
-  let rec = null, heard = '', holding = false;
+  const android = /Android/i.test(navigator.userAgent);
+  let rec = null, session = 0, holding = false;
+  // Join recognition results. Android repeats earlier words inside later results, so merge instead of appending.
+  const joinResults = results => {
+    let out = '';
+    for (const r of results) {
+      const t = r[0].transcript.trim(), lo = out.toLowerCase(), tl = t.toLowerCase();
+      if (!t) continue;
+      if (tl.startsWith(lo)) out = t;
+      else if (!lo.includes(tl)) out = (out + ' ' + t).trim();
+    }
+    return out;
+  };
+  const kill = r => { if (!r) return; r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch (err) {} };
   const start = e => {
     e.preventDefault();
     if (holding) return;
-    holding = true; heard = ''; mic.classList.add('on');
+    holding = true; mic.classList.add('on');
     try { mic.setPointerCapture(e.pointerId); } catch (err) {}
-    rec = new SR(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 1;
-    rec.onresult = ev => { heard = [...ev.results].map(r => r[0].transcript).join(' '); $('#q').value = heard; };
-    rec.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') setMsg('Microphone blocked. Allow it for this site in Chrome settings.'); else if (ev.error !== 'no-speech' && ev.error !== 'aborted') setMsg('Voice error: ' + ev.error); };
-    rec.onend = () => { mic.classList.remove('on'); holding = false; rec = null; if (heard.trim()) handleVoice(heard); };
+    kill(rec);                       // shut down any session that is still finishing
+    const id = ++session;
+    let heard = '';
+    $('#q').value = '';
+    const r = rec = new SR();
+    r.lang = 'en-US'; r.interimResults = true; r.maxAlternatives = 1;
+    r.continuous = !android;         // Android's continuous mode duplicates text
+    r.onresult = ev => { if (id !== session) return; heard = joinResults(ev.results); $('#q').value = heard; };
+    r.onerror = ev => { if (id !== session) return; if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') setMsg('Microphone blocked. Allow it for this site in Chrome settings.'); else if (ev.error !== 'no-speech' && ev.error !== 'aborted') setMsg('Voice error: ' + ev.error); };
+    r.onend = () => {
+      if (id !== session) return;
+      mic.classList.remove('on'); holding = false; rec = null;
+      if (heard.trim()) handleVoice(heard);
+    };
     setStatus('Listening…');
-    try { rec.start(); } catch (err) { holding = false; mic.classList.remove('on'); }
+    try { r.start(); } catch (err) { holding = false; mic.classList.remove('on'); }
   };
-  const stop = () => { if (!holding) return; mic.classList.remove('on'); if (rec) rec.stop(); setStatus(P.connected ? `Connected to ${P.name}` : 'Not connected'); };
+  const stop = () => {
+    if (!holding) return;
+    holding = false; mic.classList.remove('on');
+    if (rec) try { rec.stop(); } catch (err) {}
+    setStatus(P.connected ? `Connected to ${P.name}` : 'Not connected');
+  };
   mic.addEventListener('pointerdown', start);
   mic.addEventListener('pointerup', stop);
   mic.addEventListener('pointercancel', stop);
