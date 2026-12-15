@@ -633,7 +633,7 @@ if (SR) {
   // Runs exactly once per press: search with whatever was heard.
   function finish(s) {
     if (s.done || s.id !== session) return;
-    s.done = true; clearTimeout(s.timer);
+    s.done = true; clearTimeout(s.timer); clearTimeout(s.grace);
     kill(rec); rec = null;
     mic.classList.remove('on'); holding = false;
     setStatus(P.connected ? `Connected to ${P.name}` : 'Not connected');
@@ -657,9 +657,12 @@ if (SR) {
     if (!holding) return;
     holding = false; mic.classList.remove('on'); chirp(false);
     const s = st;
-    if (rec) try { rec.stop(); } catch (err) {}
-    // Search when the recognizer finishes, or after 1.5 s if Chrome never reports back.
-    s.timer = setTimeout(() => finish(s), 1500);
+    setStatus('Got it…');
+    // People let go right as they finish a word, so keep the mic open a moment longer
+    // to catch the end of it ("robot", not "rob"), then ask the recognizer for its final answer.
+    s.grace = setTimeout(() => { if (s.id === session && !s.done && rec) try { rec.stop(); } catch (err) {} }, 700);
+    // Search when the recognizer finishes, or after 4 s if Chrome never reports back.
+    s.timer = setTimeout(() => finish(s), 4000);
   };
   mic.addEventListener('pointerdown', start);
   mic.addEventListener('pointerup', stop);
