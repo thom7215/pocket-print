@@ -19,6 +19,14 @@ Tip: in Chrome's ⋮ menu choose **Add to Home screen** to open it like an app.
 - **Stickers:** set 8–12 mm of blank paper after printing so the end clears the tear bar.
 - **MXW-series printers** use a newer protocol that isn't supported yet.
 
+## Supported printers
+
+- **Funny Print LX family** (LX-D01, LX-D02, LX-D2 … LX-D09): service `ffe6`, with the printer's challenge handshake
+- **Classic cat printers** (GB01/GB02/GB03, GT01, MX05/06/08…): service `ae30`
+- **Generic ESC/POS** BLE printers (fallback)
+
+If yours doesn't connect, open Printer settings → Printer details and copy what it lists.
+
 ## How it works
 
-Everything is in `index.html`: no build step, no server. It speaks the reverse-engineered cat-printer BLE protocol (service `0xAE30`, write characteristic `0xAE01`, packets framed `51 78 … CRC8 FF`, 384 dots per line), with thanks to the [rbaron/catprinter](https://github.com/rbaron/catprinter) and [NaitLee/Cat-Printer](https://github.com/NaitLee/Cat-Printer) projects.
+Everything is in `index.html`: no build step, no server. It speaks several reverse-engineered printer protocols, including the cat-printer one (service `0xAE30`, write characteristic `0xAE01`, packets framed `51 78 … CRC8 FF`, 384 dots per line), plus the Funny Print LX protocol documented by [Dejniel/TiMini-Print](https://github.com/Dejniel/TiMini-Print) (Apache-2.0). Thanks also to the [rbaron/catprinter](https://github.com/rbaron/catprinter) and [NaitLee/Cat-Printer](https://github.com/NaitLee/Cat-Printer) projects.
