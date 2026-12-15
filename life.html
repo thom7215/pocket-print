@@ -33,6 +33,17 @@ button{cursor:pointer}
 .delta{position:absolute;left:50%;top:12%;transform:translateX(-50%);font-weight:700;font-size:clamp(18px,5vmin,30px);pointer-events:none;opacity:0;transition:opacity .25s}
 .delta.show{opacity:1}
 .who{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);font-size:14px;font-weight:700;opacity:.75;pointer-events:none;white-space:nowrap}
+.pl.out .life{opacity:.35}
+.out-tag{position:absolute;left:50%;top:22%;transform:translateX(-50%);font:clamp(16px,4.5vmin,26px)/1 "Archivo Black",sans-serif;letter-spacing:.02em;pointer-events:none;display:none}
+.pl.out .out-tag{display:block}
+.win{position:absolute;inset:0;pointer-events:none;background:rgba(0,0,0,.28);display:grid;place-items:center;text-align:center;color:#fff}
+.win canvas{position:absolute;inset:0;width:100%;height:100%}
+.wt{position:relative;padding:12px;text-shadow:0 2px 10px rgba(0,0,0,.5)}
+.wt b{display:block;font:clamp(22px,7vmin,44px)/1.05 "Archivo Black",sans-serif}
+.wt span{display:block;font:clamp(28px,10vmin,64px)/1.05 "Archivo Black",sans-serif;margin-top:4px}
+.again{pointer-events:auto;margin-top:16px;border:0;border-radius:999px;background:#fff;color:#17171a;font-weight:700;padding:12px 22px;min-height:48px;text-shadow:none}
+.win:not([hidden]) .wt{animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
 .rot{position:absolute;right:8px;bottom:8px;width:40px;height:40px;border:0;border-radius:50%;background:rgba(0,0,0,.16);color:inherit;font-size:18px}
 </style>
 <div id="board" aria-label="Life counters"></div>
@@ -207,12 +218,15 @@ function buildBoard() {
         <div class="life"></div>
         <div class="delta"></div>
         <div class="who">Player ${i + 1}</div>
+        <div class="out-tag">${G.players === 1 ? 'GAME OVER' : 'OUT'}</div>
+        <div class="win" hidden><canvas></canvas><div class="wt"><b>Congratulations,</b><span>you win!</span><button type="button" class="again">Play again</button></div></div>
         <button type="button" class="rot" aria-label="Turn player ${i + 1}'s counter">⟳</button>
       </div>
     </section>`).join('');
   sizers.forEach(o => o.disconnect());
   sizers = [...board.children].map((pl, i) => { const ro = new ResizeObserver(() => size(pl, i)); ro.observe(pl); return ro; });
   G.life.forEach((_, i) => paint(i));
+  checkWinner(false);
 }
 function size(pl, i) {
   const w = pl.clientWidth, h = pl.clientHeight, r = ((G.rot[i] % 360) + 360) % 360, side = r === 90 || r === 270;
@@ -229,7 +243,10 @@ function paint(i) {
   else d.classList.remove('show');
 }
 function change(i, by) {
-  G.life[i] += by; deltas[i] = (deltas[i] || 0) + by; paint(i); saveG();
+  const nv = Math.max(0, G.life[i] + by), real = nv - G.life[i];
+  if (!real) return;                       // never below zero
+  G.life[i] = nv; deltas[i] = (deltas[i] || 0) + real; paint(i); saveG();
+  checkWinner(true);
   clearTimeout(deltaT[i]); deltaT[i] = setTimeout(() => { deltas[i] = 0; paint(i); }, 1800);
 }
 // tap = ±1, hold = keeps going (faster after a moment)
@@ -252,7 +269,53 @@ board.addEventListener('click', e => {
   G.rot[i] = (G.rot[i] + 90) % 360; saveG(); size(pl, i);
 });
 
+/* ---------- winning ---------- */
+// Last player with life left wins (2+ players). A player at 0 is "out"; gaining life brings them back.
+function checkWinner(celebrateNow) {
+  [...board.children].forEach((pl, i) => pl.classList.toggle('out', G.life[i] === 0));
+  const alive = G.life.map((v, i) => v > 0 ? i : -1).filter(i => i >= 0);
+  const w = G.players >= 2 && alive.length === 1 ? alive[0] : null;
+  if (w === G.winner && (w === null || !board.children[w].querySelector('.win').hidden)) return;
+  G.winner = w; saveG();
+  [...board.children].forEach((pl, i) => { pl.querySelector('.win').hidden = i !== w; });
+  if (w !== null && celebrateNow) celebrate(w);
+}
+function celebrate(i) {
+  fanfare();
+  try { navigator.vibrate && navigator.vibrate([60, 60, 60, 60, 200]); } catch (e) {}
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = board.children[i].querySelector('.win canvas'), x = cv.getContext('2d');
+  const w = cv.width = cv.clientWidth, h = cv.height = cv.clientHeight;
+  const cols = ['#ffffff', '#ffd23f', '#ff4f2e', '#3ec7ff', '#7cf08a', '#ff7ad9'];
+  const bits = Array.from({length: 140}, () => ({x: Math.random() * w, y: -Math.random() * h * .8, vx: (Math.random() - .5) * 2.4, vy: 1.6 + Math.random() * 3,
+    s: 5 + Math.random() * 7, a: Math.random() * 6, va: (Math.random() - .5) * .3, c: cols[Math.random() * cols.length | 0]}));
+  const t0 = performance.now();
+  const step = t => {
+    x.clearRect(0, 0, w, h);
+    for (const b of bits) { b.x += b.vx; b.y += b.vy; b.vy += .03; b.a += b.va; x.save(); x.translate(b.x, b.y); x.rotate(b.a); x.fillStyle = b.c; x.fillRect(-b.s / 2, -b.s / 4, b.s, b.s / 2); x.restore(); }
+    if (t - t0 < 5000 && G.winner === i) requestAnimationFrame(step); else x.clearRect(0, 0, w, h);
+  };
+  requestAnimationFrame(step);
+}
+let fctx = null;
+function fanfare() {
+  try {
+    fctx = fctx || new (window.AudioContext || window.webkitAudioContext)();
+    if (fctx.state === 'suspended') fctx.resume();
+    const t = fctx.currentTime;
+    [[523, 0], [659, .12], [784, .24], [1047, .38], [784, .56], [1047, .68]].forEach(([f, d], k) => {
+      const o = fctx.createOscillator(), g = fctx.createGain(), len = k === 5 ? .5 : .14;
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(.0001, t + d); g.gain.exponentialRampToValueAtTime(.28, t + d + .02); g.gain.exponentialRampToValueAtTime(.0001, t + d + len);
+      o.connect(g).connect(fctx.destination); o.start(t + d); o.stop(t + d + len + .05);
+    });
+  } catch (e) {}
+  window.__fanfares = (window.__fanfares || 0) + 1;
+}
+board.addEventListener('click', e => { if (e.target.closest('.again')) { newGame(G.players, G.start); keepAwake(); } });
+
 function newGame(players, start) {
+  G.winner = null;
   G.players = players; G.start = start;
   G.life = Array(players).fill(start); G.rot = ROT[players].slice();
   deltas.length = 0; saveG(); buildBoard();
