@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>window.APP_VERSION='20261215-155044';</script>
+<script>window.APP_VERSION='20261215-155951';</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#1b1b1f">
 <title>Token Printer</title>
@@ -27,7 +27,7 @@ button{cursor:pointer}
 header{background:var(--band);color:#fff;padding:18px 16px 22px}
 header .in{max-width:1180px;margin:0 auto}
 .top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-header h1{font:30px/1.05 "Archivo Black",sans-serif;margin:0;flex:1;white-space:nowrap}
+header h1{font:30px/1.05 "Archivo Black",sans-serif;margin:0;flex:1 0 auto;white-space:nowrap}
 header h1 span{color:var(--acc)}
 header .back{color:#c9c9d2;font-size:14px;display:inline-block;margin-bottom:6px}
 header a.game{color:#fff;font-weight:700;border:2px solid #3a3a42;border-radius:999px;padding:10px 16px;min-height:44px;text-decoration:none;display:inline-flex;align-items:center}
@@ -49,7 +49,6 @@ header .seg{border-color:#3a3a42;background:#26262b}
 #mic.on{background:var(--acc);color:#fff}
 #mic.on::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:3px solid var(--acc);animation:pulse 1s ease-out infinite}
 @keyframes pulse{from{opacity:1;transform:scale(.9)}to{opacity:0;transform:scale(1.3)}}
-#voicehint{color:#c9c9d2;font-size:14px;margin:10px 0 0}
 #warn{margin-top:12px;padding:10px 14px;border-radius:10px;background:#ffe9e3;color:#5a1a0c}
 </style>
 <header><div class="in">
@@ -65,8 +64,6 @@ header .seg{border-color:#3a3a42;background:#26262b}
     <button type="button" id="mic" aria-label="Hold to talk" title="Hold to talk" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     <span class="seg" id="mode"><button type="button" data-m="token" class="on">Token</button><button type="button" data-m="card">Card that makes it</button></span>
   </form>
-  <p id="voicehint" hidden>Hold the mic and say a token, like “two one-one soldiers”, “three treasures” or “tokens from Bitterblossom”. Start with “print” to print right away.</p>
-  <div class="chips" id="quick"></div>
   <div class="chips" id="recent" hidden></div>
   <div id="warn" hidden></div>
 </div></header>
@@ -168,8 +165,8 @@ summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:
   <button id="print" type="button" disabled>Print</button>
 </div></div>
 
-<script src="printer.js?v=20261215-155044"></script>
-<script src="tokenkit.js?v=20261215-155044"></script>
+<script src="printer.js?v=20261215-155951"></script>
+<script src="tokenkit.js?v=20261215-155951"></script>
 <script>
 {
 const P = window.ThermalPrinter, W = 384;
@@ -257,13 +254,6 @@ $('#mode').addEventListener('click', e => {
   if ($('#q').value.trim()) runSearch($('#q').value);
 });
 
-const QUICK = ['Treasure', 'Clue', 'Food', 'Blood', 'Map', '1/1 Soldier', '2/2 Zombie', '1/1 Goblin', '1/1 Spirit', '1/1 Saproling', '3/3 Beast', '1/1 Elf Warrior', '4/4 Angel', '5/5 Dragon'];
-$('#quick').innerHTML = '<span class="lbl">Popular</span>' + QUICK.map(q => `<button type="button">${esc(q)}</button>`).join('');
-$('#quick').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  if (mode !== 'token') $('#mode').children[0].click();
-  $('#q').value = b.textContent; runSearch(b.textContent);
-});
 function renderRecent() {
   const r = $('#recent'); r.hidden = !S.recent.length;
   r.innerHTML = '<span class="lbl">Recent</span>' + S.recent.map(x => `<button type="button" data-id="${esc(x.id)}">${esc(x.name)}${x.pt ? ' ' + esc(x.pt) : ''}</button>`).join('');
@@ -378,7 +368,7 @@ async function doPrint() {
 
 /* ---------- push-to-talk (tokenkit.js) ---------- */
 if (K.speechSupported) {
-  $('#mic').hidden = false; $('#voicehint').hidden = false;
+  $('#mic').hidden = false;
   K.createPTT($('#mic'), {
     onStart() { $('#q').value = ''; setStatus('Listening… let go to search'); },
     onText(t) { $('#q').value = t; },
