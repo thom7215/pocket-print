@@ -136,7 +136,25 @@ window.ThermalPrinter = (() => {
   const KEY = 'thermal-last-printer';
   const remember = d => { try { localStorage.setItem(KEY, JSON.stringify({id: d.id, name: d.name || ''})); } catch (e) {} };
   const lastPrinter = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } };
-  let manual = false, lastPref = 'auto', retryTimer = 0, watching = null;
+  let manual = false, lastPref = 'auto', retryTimer = 0, watching = null, connecting = null, drops = 0;
+  // Only one connection attempt at a time (background retries and Print can't collide).
+  function setupOnce(d, pref, quiet) {
+    if (connecting) return connecting;
+    connecting = setup(d, pref, quiet).finally(() => { connecting = null; });
+    return connecting;
+  }
+  // Reconnect quietly to the printer we already have, without the chooser. True if connected.
+  async function resume() {
+    if (tx) return true;
+    if (!dev) return false;
+    clearTimeout(retryTimer); manual = false;
+    emit('status', `Reconnecting to ${dev.name || 'printer'}…`);
+    for (let i = 0; i < 3; i++) {
+      try { await setupOnce(dev, lastPref); return true; } catch (e) { if (tx) return true; await sleep(700 + i * 500); }
+    }
+    emit('status', `Couldn't reach ${dev.name || 'the printer'}. Is it on?`);
+    return false;
+  }
 
   /* ---------- connect ---------- */
   const short = u => u.startsWith('0000') && u.endsWith('-0000-1000-8000-00805f9b34fb') ? u.slice(4, 8) : u;
@@ -157,20 +175,23 @@ window.ThermalPrinter = (() => {
   }
 
   // Connect to a device we already have permission for, and work out how to talk to it.
-  async function setup(d, pref) {
+  async function setup(d, pref, quiet) {
+    const say = t => { if (!quiet) emit('status', t); };
     dev = d; lastPref = pref; manual = false; clearTimeout(retryTimer);
     if (!d.__tpBound) {
       d.__tpBound = true;
       d.addEventListener('gattserverdisconnected', () => {
         if (d !== dev) return;
-        tx = null; emit('connection', false);
+        tx = null; drops++; emit('connection', false);
         if (manual) { emit('status', 'Disconnected'); return; }
-        emit('status', `Lost ${d.name || 'the printer'}. Reconnecting…`);
+        // Many printers drop the link after each print to save power: reconnect quietly in the background.
         autoRetry(d, 0);
       });
     }
-    emit('status', `Connecting to ${d.name || 'printer'}…`);
-    const server = await d.gatt.connect();
+    say(`Connecting to ${d.name || 'printer'}…`);
+    let server;
+    try { server = await d.gatt.connect(); }
+    catch (e) { throw new Error(`Couldn't connect to ${d.name || 'the printer'}. Is it switched on and nearby?`); }
     let svcs = []; try { svcs = await server.getPrimaryServices(); } catch (e) {}
     const found = [];
     for (const s of svcs) { let chars = []; try { chars = await s.getCharacteristics(); } catch (e) {} found.push({s, chars}); }
@@ -196,7 +217,7 @@ window.ThermalPrinter = (() => {
       await lxRx.startNotifications();
       lxRx.removeEventListener('characteristicvaluechanged', onLxValue);
       lxRx.addEventListener('characteristicvaluechanged', onLxValue);
-      emit('status', 'Saying hello to the printer…');
+      say('Saying hello to the printer…');
       await lxHandshake();
     } else if (cat && (pref === 'auto' || pref === 'cat')) {
       proto = 'cat'; tx = cat.tx;
@@ -213,7 +234,7 @@ window.ThermalPrinter = (() => {
     }
     remember(d);
     emit('connection', true);
-    emit('status', `Connected to ${d.name || 'printer'}`);
+    say(`Connected to ${d.name || 'printer'}`);
     return true;
   }
 
@@ -223,7 +244,7 @@ window.ThermalPrinter = (() => {
     if (n >= waits.length) { emit('status', `Couldn't reach ${d.name || 'the printer'}. Is it on? Tap Connect to try again.`); watchFor(d); return; }
     retryTimer = setTimeout(async () => {
       if (d !== dev || tx || manual) return;
-      try { await setup(d, lastPref); } catch (e) { autoRetry(d, n + 1); }
+      try { await setupOnce(d, lastPref, true); } catch (e) { if (!tx) autoRetry(d, n + 1); }
     }, waits[n]);
   }
 
@@ -236,7 +257,7 @@ window.ThermalPrinter = (() => {
       d.addEventListener('advertisementreceived', async () => {
         ac.abort(); watching = null;
         if (tx || manual || d !== dev) return;
-        try { await setup(d, lastPref); } catch (e) { autoRetry(d, 0); }
+        try { await setupOnce(d, lastPref); } catch (e) { if (!tx) autoRetry(d, 0); }
       }, {once: true});
       await d.watchAdvertisements({signal: ac.signal});
     } catch (e) { watching = null; }
@@ -254,7 +275,7 @@ window.ThermalPrinter = (() => {
     if (!d) return 'needs-tap';
     const pref = opts.proto || 'auto';
     for (let i = 0; i < 2; i++) {
-      try { await setup(d, pref); return 'connected'; } catch (e) { await sleep(1500); }
+      try { await setupOnce(d, pref); return 'connected'; } catch (e) { await sleep(1500); }
     }
     dev = d; lastPref = pref;
     emit('status', `${d.name || 'Printer'} isn't answering. It will connect when you turn it on.`);
@@ -264,7 +285,7 @@ window.ThermalPrinter = (() => {
 
   async function print(canvas, o = {}) {
     if (busy) throw new Error('Already printing');
-    if (!tx) throw new Error('Not connected');
+    if (!tx && !(await resume())) throw new Error('Not connected');
     o = {darkness: 4, feed: 80, flip: false, ...o};
     o.feed = Math.max(0, o.feed | 0);
     busy = true;
@@ -277,7 +298,8 @@ window.ThermalPrinter = (() => {
   return {
     W,
     connect, print,
-    reconnect,
+    reconnect, resume,
+    get drops() { return drops; },
     disconnect() { manual = true; clearTimeout(retryTimer); if (dev && dev.gatt.connected) dev.gatt.disconnect(); else { tx = null; emit('connection', false); emit('status', 'Disconnected'); } },
     get lastName() { const l = lastPrinter(); return l ? l.name : ''; },
     get canAutoReconnect() { return !!(navigator.bluetooth && navigator.bluetooth.getDevices); },

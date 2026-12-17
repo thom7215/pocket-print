@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>window.APP_VERSION='20261215-161034';</script>
+<script>window.APP_VERSION='20261217-065843';</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Game mode · Token Printer</title>
@@ -171,8 +171,8 @@ input[type=checkbox]{accent-color:var(--acc);width:22px;height:22px}
   </div>
 </div>
 
-<script src="printer.js?v=20261215-161034"></script>
-<script src="tokenkit.js?v=20261215-161034"></script>
+<script src="printer.js?v=20261217-065843"></script>
+<script src="tokenkit.js?v=20261217-065843"></script>
 <script>
 {
 const P = window.ThermalPrinter, K = window.TokenKit;
@@ -433,7 +433,7 @@ function openCards(heard, list, nxt, firstCopies) {
 
 $('#pbtn').addEventListener('click', async () => {
   const s = slides[curIx()]; if (!s || P.busy) return;
-  if (!P.connected) { await connect(); if (!P.connected) return; }
+  if (!P.connected && !(await P.resume())) { await connect(); if (!P.connected) return; }
   // back to the counters straight away; progress shows above the mic
   sheetC.hidden = true;
   printToken(s.face, copies);

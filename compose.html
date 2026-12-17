@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>window.APP_VERSION='20261215-161034';</script>
+<script>window.APP_VERSION='20261217-065843';</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#1b1b1f">
 <title>Combine · Pocket Print</title>
@@ -132,8 +132,8 @@ h2{font-size:18px;margin:26px 0 10px}
 </div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="blocks.js?v=20261215-161034"></script>
-<script src="printer.js?v=20261215-161034"></script>
+<script src="blocks.js?v=20261217-065843"></script>
+<script src="printer.js?v=20261217-065843"></script>
 <script>
 {
 const W = 384, BYTES = W / 8;
@@ -278,7 +278,7 @@ btn.addEventListener('click', () => P.connected ? P.disconnect() : connect());
 let busy = false;
 async function doPrint(canvas) {
   if (busy) return;
-  if (!P.connected) { await connect(); if (!P.connected) return; }
+  if (!P.connected && !(await P.resume())) { await connect(); if (!P.connected) return; }
   busy = true; $('#print').disabled = true;
   try { setStatus('Printing…'); await P.print(canvas, {darkness: settings.darkness, feed: settings.feed, flip: settings.flip}); setStatus(`Printed ✓ · ${P.name || 'printer'}`); }
   catch (e) { setStatus('Print failed: ' + (e.message || e)); }
