@@ -120,32 +120,41 @@ window.ThermalPrinter = (() => {
   const BITS = Uint8Array.from({length: 256}, (_, v) => { let c = 0; while (v) { c += v & 1; v >>= 1; } return c; });
   function escposBands(canvas, o) {
     const h = canvas.height, r = rows(canvas, !o.flip), bands = [Uint8Array.of(0x1B, 0x40)];
-    bands.black = [0];
     for (let y0 = 0; y0 < h; y0 += BAND) {
       const n = Math.min(BAND, h - y0), b = new Uint8Array(8 + n * BYTES), part = r.subarray(y0 * BYTES, (y0 + n) * BYTES);
       b.set([0x1D, 0x76, 0x30, 0x00, BYTES, 0, n & 255, n >> 8]);
       b.set(part, 8);
       bands.push(b);
-      let dots = 0; for (const v of part) dots += BITS[v];
-      bands.black.push(dots / (n * W));          // share of the band that is black (= heat)
     }
     return bands;
+  }
+  // Phomemo M02-style job (the S2 and other printers that use write credits), as TiMini-Print sends it:
+  // init, heat level + coefficient, plain paper, uncompressed, then the whole picture as ONE raster block.
+  // No pauses: the printer paces us with credits, so the paper never stops and restarts mid-picture.
+  const HEAT = [[1, 100], [2, 100], [4, 100], [4, 150]];
+  function phomemoJob(canvas, o) {
+    const h = canvas.height, r = rows(canvas, !o.flip);
+    const [dens, coef] = HEAT[Math.max(0, Math.min(3, Math.ceil(o.darkness / 2) - 1))];
+    const head = [0x1B, 0x40, 0x1F, 0x11, 0x02, dens, 0x1F, 0x11, 0x37, coef, 0x1F, 0x11, 0x0B, 0x1F, 0x11, 0x35, 0x00,
+      0x1D, 0x76, 0x30, 0x00, BYTES, 0, h & 255, h >> 8];
+    const job = new Uint8Array(head.length + r.length);
+    job.set(head); job.set(r, head.length);
+    return job;
   }
   async function escposPrint(canvas, o) {
     // printers with a credit channel announce credits shortly after connecting; give them a moment
     if (creditChars.length && !creditMode) { const t0 = Date.now(); while (!creditMode && Date.now() - t0 < 1500) await sleep(20); }
+    if (creditMode) { await stream(phomemoJob(canvas, o)); return; }
+    // other ESC/POS printers: small bands so a printer without flow control never has to buffer much
     const bands = escposBands(canvas, o), total = bands.reduce((a, b) => a + b.length, 0);
-    // Phomemo-style printers (the ones that use credits) take a heat setting: darkness 1-8 -> density 1-4
-    if (creditMode) await stream(Uint8Array.of(0x1F, 0x11, 0x02, Math.max(1, Math.min(4, Math.round(o.darkness / 2)))), 0, total);
-    // pause longer after dark bands so the print head can cool; more if this printer has overheated before
-    const coolMs = wasHot() ? 900 : 300;
     let sent = 0;
-    for (let k = 0; k < bands.length; k++) {
-      await stream(bands[k], sent, total);
-      sent += bands[k].length;
-      await sleep((ack ? 40 : 70) + Math.round(bands.black[k] * coolMs));
+    for (const b of bands) {
+      await stream(b, sent, total);
+      sent += b.length;
+      await sleep(ack ? 25 : 50);
     }
   }
+
 
   async function stream(data, done = 0, total = data.length) {
     let i = 0;
