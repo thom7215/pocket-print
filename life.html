@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>window.APP_VERSION='20261217-065843';</script>
+<script>window.APP_VERSION='20261222-192721';</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Game mode · Token Printer</title>
@@ -136,6 +136,7 @@ input[type=checkbox]{accent-color:var(--acc);width:22px;height:22px}
 .links{display:flex;gap:18px;margin-top:26px}
 .links a{color:#c9c9d2}
 #pinfo{color:#d8d8de;font-size:15px}
+#info{font:13px/1.45 monospace;background:#26262c;border:1px solid var(--line);border-radius:10px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
 </style>
 <div class="sheet" id="settings" hidden role="dialog" aria-label="Settings">
   <div class="panel">
@@ -154,6 +155,7 @@ input[type=checkbox]{accent-color:var(--acc);width:22px;height:22px}
     <div id="printset">
       <h3>Printer</h3>
       <div class="row"><span id="pinfo">Not connected</span><button class="ghost" id="pconn" type="button">Connect</button></div>
+      <div id="infobox" hidden><pre id="info"></pre><button class="ghost" type="button" id="copyinfo">Copy printer details</button></div>
       <div class="row"><label>Printer type <select id="p-proto"><option value="auto">Automatic</option><option value="lx">Funny Print LX (LX-D01…)</option><option value="cat">Cat printer</option><option value="escpos">ESC/POS</option></select></label></div>
 
       <h3>Default print settings</h3>
@@ -171,8 +173,8 @@ input[type=checkbox]{accent-color:var(--acc);width:22px;height:22px}
   </div>
 </div>
 
-<script src="printer.js?v=20261217-065843"></script>
-<script src="tokenkit.js?v=20261217-065843"></script>
+<script src="printer.js?v=20261222-192721"></script>
+<script src="tokenkit.js?v=20261222-192721"></script>
 <script>
 {
 const P = window.ThermalPrinter, K = window.TokenKit;
@@ -389,6 +391,15 @@ P.on('progress', v => { const p = $('#prog'); p.classList.toggle('show', v > 0 &
 async function connect() { try { await P.connect({proto: L.proto}); } catch (e) { lastStatus = e.message || 'Could not connect'; $('#pstat').textContent = lastStatus; } printerUI(); }
 $('#pconn').addEventListener('click', () => P.connected ? P.disconnect() : connect());
 $('#pdot').addEventListener('click', () => { if (!P.connected) connect(); else openSettings(false); });
+
+
+// printer details (what the printer reported + the mode we chose), with Copy
+function showInfo() { if (!P.info) return; $('#info').textContent = P.info; $('#infobox').hidden = false; }
+P.on('connection', showInfo);
+$('#copyinfo').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#info').textContent); $('#copyinfo').textContent = 'Copied ✓'; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($('#info')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('#copyinfo').textContent = 'Selected: long-press to copy'; }
+});
 
 /* ---------- card viewer ---------- */
 const sheetC = $('#cards'), track = $('#track');

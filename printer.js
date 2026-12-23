@@ -19,9 +19,11 @@ window.ThermalPrinter = (() => {
 
   let dev = null, tx = null, proto = null, paused = false, chunk = 120, busy = false, info = '';
 
+  // ack = wait for the printer to confirm each piece (slower, but nothing can get lost on the way)
+  let ack = false;
   async function write(bytes) {
-    if (tx.properties.writeWithoutResponse) await tx.writeValueWithoutResponse(bytes);
-    else await tx.writeValue(bytes);
+    if ((ack && tx.properties.write) || !tx.properties.writeWithoutResponse) await (tx.writeValueWithResponse ? tx.writeValueWithResponse(bytes) : tx.writeValue(bytes));
+    else await tx.writeValueWithoutResponse(bytes);
   }
 
   /* ---------- 1-bit rows ---------- */
@@ -49,26 +51,39 @@ window.ThermalPrinter = (() => {
   }
 
   /* ---------- ESC/POS ---------- */
-  function escposJob(canvas, o) {
-    const out = [0x1B, 0x40], h = canvas.height, r = rows(canvas, !o.flip);
-    for (let y0 = 0; y0 < h; y0 += 128) {
-      const n = Math.min(128, h - y0);
-      out.push(0x1D, 0x76, 0x30, 0x00, BYTES, 0, n & 255, n >> 8);
-      for (const v of r.subarray(y0 * BYTES, (y0 + n) * BYTES)) out.push(v);
+  // ESC/POS raster image, as small bands (GS v 0) so a slow printer never has to buffer much at once
+  const BAND = 24;
+  function escposBands(canvas, o) {
+    const h = canvas.height, r = rows(canvas, !o.flip), bands = [Uint8Array.of(0x1B, 0x40)];
+    for (let y0 = 0; y0 < h; y0 += BAND) {
+      const n = Math.min(BAND, h - y0), b = new Uint8Array(8 + n * BYTES);
+      b.set([0x1D, 0x76, 0x30, 0x00, BYTES, 0, n & 255, n >> 8]);
+      b.set(r.subarray(y0 * BYTES, (y0 + n) * BYTES), 8);
+      bands.push(b);
     }
-    let f = o.feed; while (f > 0) { const s = Math.min(255, f); out.push(0x1B, 0x4A, s); f -= s; }
-    return Uint8Array.from(out);
+    const f = []; let left = o.feed; while (left > 0) { const s = Math.min(255, left); f.push(0x1B, 0x4A, s); left -= s; }
+    if (f.length) bands.push(Uint8Array.from(f));
+    return bands;
+  }
+  async function escposPrint(canvas, o) {
+    const bands = escposBands(canvas, o), total = bands.reduce((a, b) => a + b.length, 0);
+    let sent = 0;
+    for (const b of bands) {
+      await stream(b, sent, total);
+      sent += b.length;
+      await sleep(ack ? 40 : 70);          // let the printer catch up between bands
+    }
   }
 
-  async function stream(data) {
+  async function stream(data, done = 0, total = data.length) {
     let i = 0;
     while (i < data.length) {
       if (!tx) throw new Error('Printer disconnected');
       while (paused) await sleep(20);
       const part = data.slice(i, i + chunk);
-      try { await write(part); } catch (e) { if (chunk > 20) { chunk = 20; continue; } throw e; }
-      i += part.length; emit('progress', i / data.length);
-      await sleep(Math.max(2, Math.round(part.length / 12)));
+      try { await write(part); } catch (e) { if (!tx) throw new Error('Printer disconnected'); if (chunk > 20) { chunk = 20; continue; } throw e; }
+      i += part.length; emit('progress', (done + i) / total);
+      await sleep(ack ? 1 : Math.max(2, Math.round(part.length / 12)));
     }
   }
 
@@ -157,6 +172,8 @@ window.ThermalPrinter = (() => {
   }
 
   /* ---------- connect ---------- */
+  // usual ESC/POS write characteristics, most likely first
+  const ESCPOS_WRITE = ['ff02', '2af1', 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f', '49535343-8841-43f4-a8d4-ecbe34729bb3', 'ae01', 'fff2', 'ffe1', 'ff01'];
   const short = u => u.startsWith('0000') && u.endsWith('-0000-1000-8000-00805f9b34fb') ? u.slice(4, 8) : u;
   const canWrite = c => c.properties.write || c.properties.writeWithoutResponse;
 
@@ -210,7 +227,11 @@ window.ThermalPrinter = (() => {
         const t = chars.find(c => short(c.uuid) === su.slice(0, 2) + '01');
         if (t) cat = {tx: t, rx: chars.find(c => short(c.uuid) === su.slice(0, 2) + '02')};
       }
-      if (!gen) gen = chars.find(canWrite) || null;
+      for (const c of chars) if (canWrite(c)) {
+        const rank = ESCPOS_WRITE.indexOf(short(c.uuid));
+        const r = rank < 0 ? 99 : rank;
+        if (!gen || r < gen.rank) gen = {c, rank: r};
+      }
     }
     if (lxTx && lxRx && (pref === 'lx' || (pref === 'auto' && !cat))) {
       proto = 'lx'; tx = lxTx;
@@ -227,11 +248,13 @@ window.ThermalPrinter = (() => {
         cat.rx.addEventListener('characteristicvaluechanged', onCatValue);
       } catch (e) {}
     } else if (gen && (pref === 'auto' || pref === 'escpos')) {
-      proto = 'escpos'; tx = gen;
+      proto = 'escpos'; tx = gen.c;
     } else {
       tx = null; manual = true; try { dev.gatt.disconnect(); } catch (e) {}
       throw new Error("Connected, but couldn't find a way to send data to this printer.");
     }
+    ack = proto === 'escpos' && !!tx.properties.write;
+    info += `\nMode: ${{lx:'Funny Print LX', cat:'cat printer', escpos:'ESC/POS'}[proto]} · sending on ${short(tx.uuid)} ${ack ? '(confirmed)' : '(fast)'}`;
     remember(d);
     emit('connection', true);
     say(`Connected to ${d.name || 'printer'}`);
@@ -291,7 +314,8 @@ window.ThermalPrinter = (() => {
     busy = true;
     try {
       if (proto === 'lx') await lxPrint(canvas, o);
-      else await stream(proto === 'escpos' ? escposJob(canvas, o) : catJob(canvas, o));
+      else if (proto === 'escpos') await escposPrint(canvas, o);
+      else await stream(catJob(canvas, o));
     } finally { busy = false; emit('progress', 0); }
   }
 
@@ -309,6 +333,7 @@ window.ThermalPrinter = (() => {
     get name() { return dev ? dev.name : ''; },
     get mode() { return proto; },
     get info() { return info; },
+    get ack() { return ack; },
     get supported() { return !!navigator.bluetooth; }
   };
 })();
