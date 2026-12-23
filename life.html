@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>window.APP_VERSION='20261222-192721';</script>
+<script>window.APP_VERSION='20261222-193607';</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Game mode · Token Printer</title>
@@ -173,8 +173,8 @@ input[type=checkbox]{accent-color:var(--acc);width:22px;height:22px}
   </div>
 </div>
 
-<script src="printer.js?v=20261222-192721"></script>
-<script src="tokenkit.js?v=20261222-192721"></script>
+<script src="printer.js?v=20261222-193607"></script>
+<script src="tokenkit.js?v=20261222-193607"></script>
 <script>
 {
 const P = window.ThermalPrinter, K = window.TokenKit;
@@ -396,6 +396,7 @@ $('#pdot').addEventListener('click', () => { if (!P.connected) connect(); else o
 // printer details (what the printer reported + the mode we chose), with Copy
 function showInfo() { if (!P.info) return; $('#info').textContent = P.info; $('#infobox').hidden = false; }
 P.on('connection', showInfo);
+P.on('info', showInfo);
 $('#copyinfo').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('#info').textContent); $('#copyinfo').textContent = 'Copied ✓'; }
   catch (e) { const r = document.createRange(); r.selectNodeContents($('#info')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('#copyinfo').textContent = 'Selected: long-press to copy'; }

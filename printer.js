@@ -14,10 +14,44 @@ window.ThermalPrinter = (() => {
     '49535343-fe7d-4ae5-8fa9-9fafd205e455', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '0000ae3b-0000-1000-8000-00805f9b34fb',
     '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
   const ENERGY = [6000, 9000, 12000, 16000, 21000, 28000, 38000, 50000];
-  const handlers = {status: [], progress: [], connection: []};
+  const handlers = {status: [], progress: [], connection: [], info: []};
   const emit = (ev, v) => handlers[ev].forEach(f => { try { f(v); } catch (e) {} });
 
   let dev = null, tx = null, proto = null, paused = false, chunk = 120, busy = false, info = '';
+
+  // Credit flow control used by many ff00-service printers (Phomemo, HPRT…):
+  // the printer notifies [01 n] = "you may send n more writes", [02 n] = "max n bytes per write".
+  let credits = 0, creditMode = false, payloadLimit = 0, creditChars = [], creditLogs = 0;
+  const rxLog = [];
+  const hex = v => Array.from(v, b => b.toString(16).padStart(2, '0')).join(' ');
+  let infoT = 0;
+  function logRx(uuid, v) {
+    rxLog.push(`${short(uuid)}: ${hex(v.slice(0, 24))}${v.length > 24 ? ' …' : ''}`);
+    if (rxLog.length > 12) rxLog.shift();
+    clearTimeout(infoT); infoT = setTimeout(() => emit('info', info), 150);
+  }
+  const onEscValue = ev => {
+    const t = ev.target, v = new Uint8Array(t.value.buffer, t.value.byteOffset, t.value.byteLength);
+    // only whole notifications made of [01 n] / [02 n] records count as credits
+    let isCredit = v.length > 0 && v.length % 2 === 0;
+    for (let i = 0; isCredit && i < v.length; i += 2) if (v[i] !== 0x01 && v[i] !== 0x02) isCredit = false;
+    if (!isCredit || creditLogs++ < 3) logRx(t.uuid, v);   // keep the log for anything else the printer says
+    if (!isCredit) return;
+    for (let i = 0; i < v.length; i += 2) {
+      if (v[i] === 0x01) { credits += v[i + 1]; creditMode = true; }
+      else if (v[i + 1] > 0) payloadLimit = v[i + 1];
+    }
+  };
+  async function takeCredit() {
+    if (!creditMode) return;
+    const t0 = Date.now();
+    while (credits <= 0) {
+      if (!tx) throw new Error('Printer disconnected');
+      if (Date.now() - t0 > 20000) throw new Error('The printer stopped accepting data (no credit for 20 s).');
+      await sleep(5);
+    }
+    credits--;
+  }
 
   // ack = wait for the printer to confirm each piece (slower, but nothing can get lost on the way)
   let ack = false;
@@ -66,6 +100,8 @@ window.ThermalPrinter = (() => {
     return bands;
   }
   async function escposPrint(canvas, o) {
+    // printers with a credit channel announce credits shortly after connecting; give them a moment
+    if (creditChars.length && !creditMode) { const t0 = Date.now(); while (!creditMode && Date.now() - t0 < 1500) await sleep(20); }
     const bands = escposBands(canvas, o), total = bands.reduce((a, b) => a + b.length, 0);
     let sent = 0;
     for (const b of bands) {
@@ -80,7 +116,9 @@ window.ThermalPrinter = (() => {
     while (i < data.length) {
       if (!tx) throw new Error('Printer disconnected');
       while (paused) await sleep(20);
-      const part = data.slice(i, i + chunk);
+      const size = proto === 'escpos' && payloadLimit ? Math.min(chunk, payloadLimit) : chunk;
+      const part = data.slice(i, i + size);
+      if (proto === 'escpos') await takeCredit();
       try { await write(part); } catch (e) { if (!tx) throw new Error('Printer disconnected'); if (chunk > 20) { chunk = 20; continue; } throw e; }
       i += part.length; emit('progress', (done + i) / total);
       await sleep(ack ? 1 : Math.max(2, Math.round(part.length / 12)));
@@ -249,6 +287,12 @@ window.ThermalPrinter = (() => {
       } catch (e) {}
     } else if (gen && (pref === 'auto' || pref === 'escpos')) {
       proto = 'escpos'; tx = gen.c;
+      credits = 0; creditMode = false; payloadLimit = 0; rxLog.length = 0; creditLogs = 0;
+      creditChars = (found.find(f => f.chars.includes(gen.c))?.chars || []).filter(c => c.properties.notify || c.properties.indicate);
+      for (const c of creditChars) {
+        try { await c.startNotifications(); c.removeEventListener('characteristicvaluechanged', onEscValue); c.addEventListener('characteristicvaluechanged', onEscValue); } catch (e) {}
+      }
+      await sleep(400);   // initial credits usually arrive right after subscribing
     } else {
       tx = null; manual = true; try { dev.gatt.disconnect(); } catch (e) {}
       throw new Error("Connected, but couldn't find a way to send data to this printer.");
@@ -332,7 +376,11 @@ window.ThermalPrinter = (() => {
     get busy() { return busy; },
     get name() { return dev ? dev.name : ''; },
     get mode() { return proto; },
-    get info() { return info; },
+    get info() {
+      if (proto !== 'escpos') return info;
+      return info + `\nFlow control: ${creditMode ? `credits (${credits} left${payloadLimit ? `, max ${payloadLimit} bytes per write` : ''})` : (creditChars.length ? 'none received yet' : 'none')}`
+        + (rxLog.length ? '\nPrinter said:\n  ' + rxLog.join('\n  ') : '');
+    },
     get ack() { return ack; },
     get supported() { return !!navigator.bluetooth; }
   };
