@@ -95,8 +95,6 @@ window.ThermalPrinter = (() => {
       b.set(r.subarray(y0 * BYTES, (y0 + n) * BYTES), 8);
       bands.push(b);
     }
-    const f = []; let left = o.feed; while (left > 0) { const s = Math.min(255, left); f.push(0x1B, 0x4A, s); left -= s; }
-    if (f.length) bands.push(Uint8Array.from(f));
     return bands;
   }
   async function escposPrint(canvas, o) {
@@ -156,8 +154,7 @@ window.ThermalPrinter = (() => {
     if (ok[2] !== 0x01) throw new Error('The printer refused the handshake.');
   }
   async function lxPrint(canvas, o) {
-    const img = rows(canvas, !o.flip), content = new Uint8Array(img.length + Math.max(0, o.feed) * BYTES);
-    content.set(img);
+    const content = rows(canvas, !o.flip);
     const total = Math.ceil(content.length / 96);
     if (lxDark) await write(Uint8Array.of(0x5A, 0x0C, Math.round((o.darkness - 1) * 6 / 7)));
     await write(Uint8Array.of(0x5A, 0x04, total >> 8, total & 255, 0x00, 0x00));
@@ -350,6 +347,15 @@ window.ThermalPrinter = (() => {
     return 'waiting';
   }
 
+  function withFeed(canvas, feed) {
+    const c = document.createElement('canvas'); c.width = W; c.height = canvas.height + feed;
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height);
+    x.drawImage(canvas, 0, 0);
+    x.fillStyle = '#000'; x.fillRect(W / 2, c.height - 1, 1, 1);   // one dot so the blank rows can't be skipped
+    return c;
+  }
+
   async function print(canvas, o = {}) {
     if (busy) throw new Error('Already printing');
     if (!tx && !(await resume())) throw new Error('Not connected');
@@ -357,6 +363,9 @@ window.ThermalPrinter = (() => {
     o.feed = Math.max(0, o.feed | 0);
     busy = true;
     try {
+      // Blank paper after printing: for LX and ESC/POS printers it is printed as part of the image,
+      // ending in one dot, because some printers skip trailing blank rows or ignore feed commands.
+      if (proto !== 'cat' && o.feed > 0) canvas = withFeed(canvas, o.feed);
       if (proto === 'lx') await lxPrint(canvas, o);
       else if (proto === 'escpos') await escposPrint(canvas, o);
       else await stream(catJob(canvas, o));
