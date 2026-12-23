@@ -46,6 +46,7 @@ window.ThermalPrinter = (() => {
   const STATUS_LEN = {0x03: 2, 0x04: 2, 0x05: 2, 0x06: 2, 0x07: 4, 0x08: 16, 0x09: 2, 0x0B: 2, 0x0D: 13, 0x0E: 2, 0x0F: 2,
     0x16: 2, 0x17: 2, 0x1D: 2, 0x20: 2, 0x35: 2, 0x36: 2, 0x3B: 6, 0x60: 2, 0x8F: 2};
   let hot = false, fault = '', lowBattery = 0;
+  const wasHot = () => { try { return !!localStorage.getItem('thermal-hot-' + (dev && dev.id)); } catch (e) { return false; } };
   function parseStatus(v) {
     for (let i = 0; i + 2 < v.length + 1;) {
       if (v[i] !== 0x1A) { i++; continue; }
@@ -53,6 +54,7 @@ window.ThermalPrinter = (() => {
       if (!len || i + 1 + len > v.length) return;
       if (op === 0x03 && (val === 0xA8 || val === 0xA9)) {
         const was = hot; hot = val === 0xA9;
+        if (hot) { try { localStorage.setItem('thermal-hot-' + (dev && dev.id), '1'); } catch (e) {} }
         if (hot) emit('status', 'The printer is too hot and paused to cool down. It will carry on by itself.');
         else if (was) emit('status', 'Printer cooled down. Carrying on…');
       } else if (op === 0x04 && [0xA1, 0xA2, 0xA3].includes(val)) {
@@ -74,6 +76,7 @@ window.ThermalPrinter = (() => {
       if (fault) throw new Error(fault);
       if (hot) t0 = Date.now();                      // cooling down: wait as long as it takes
       else if (Date.now() - t0 > 3000 && !told) { told = true; emit('status', 'Waiting for the printer…'); }
+      if (!hot && Date.now() - t0 > 5000) { try { localStorage.setItem('thermal-hot-' + (dev && dev.id), '1'); } catch (e) {} }   // a long stall is usually the head cooling down
       if (Date.now() - t0 > 90000) throw new Error(lowBattery ? `The printer stopped. Its battery is low (about ${lowBattery}%): charge it and try again.` : 'The printer stopped accepting data. Try switching it off and on.');
       await sleep(10);
     }
@@ -114,13 +117,17 @@ window.ThermalPrinter = (() => {
   /* ---------- ESC/POS ---------- */
   // ESC/POS raster image, as small bands (GS v 0) so a slow printer never has to buffer much at once
   const BAND = 24;
+  const BITS = Uint8Array.from({length: 256}, (_, v) => { let c = 0; while (v) { c += v & 1; v >>= 1; } return c; });
   function escposBands(canvas, o) {
     const h = canvas.height, r = rows(canvas, !o.flip), bands = [Uint8Array.of(0x1B, 0x40)];
+    bands.black = [0];
     for (let y0 = 0; y0 < h; y0 += BAND) {
-      const n = Math.min(BAND, h - y0), b = new Uint8Array(8 + n * BYTES);
+      const n = Math.min(BAND, h - y0), b = new Uint8Array(8 + n * BYTES), part = r.subarray(y0 * BYTES, (y0 + n) * BYTES);
       b.set([0x1D, 0x76, 0x30, 0x00, BYTES, 0, n & 255, n >> 8]);
-      b.set(r.subarray(y0 * BYTES, (y0 + n) * BYTES), 8);
+      b.set(part, 8);
       bands.push(b);
+      let dots = 0; for (const v of part) dots += BITS[v];
+      bands.black.push(dots / (n * W));          // share of the band that is black (= heat)
     }
     return bands;
   }
@@ -128,11 +135,15 @@ window.ThermalPrinter = (() => {
     // printers with a credit channel announce credits shortly after connecting; give them a moment
     if (creditChars.length && !creditMode) { const t0 = Date.now(); while (!creditMode && Date.now() - t0 < 1500) await sleep(20); }
     const bands = escposBands(canvas, o), total = bands.reduce((a, b) => a + b.length, 0);
+    // Phomemo-style printers (the ones that use credits) take a heat setting: darkness 1-8 -> density 1-4
+    if (creditMode) await stream(Uint8Array.of(0x1F, 0x11, 0x02, Math.max(1, Math.min(4, Math.round(o.darkness / 2)))), 0, total);
+    // pause longer after dark bands so the print head can cool; more if this printer has overheated before
+    const coolMs = wasHot() ? 900 : 300;
     let sent = 0;
-    for (const b of bands) {
-      await stream(b, sent, total);
-      sent += b.length;
-      await sleep(ack ? 40 : 70);          // let the printer catch up between bands
+    for (let k = 0; k < bands.length; k++) {
+      await stream(bands[k], sent, total);
+      sent += bands[k].length;
+      await sleep((ack ? 40 : 70) + Math.round(bands.black[k] * coolMs));
     }
   }
 
