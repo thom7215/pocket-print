@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>window.APP_VERSION='20261222-194056';</script>
+<script>window.APP_VERSION='20261222-195115';</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Game mode · Token Printer</title>
@@ -173,8 +173,8 @@ input[type=checkbox]{accent-color:var(--acc);width:22px;height:22px}
   </div>
 </div>
 
-<script src="printer.js?v=20261222-194056"></script>
-<script src="tokenkit.js?v=20261222-194056"></script>
+<script src="printer.js?v=20261222-195115"></script>
+<script src="tokenkit.js?v=20261222-195115"></script>
 <script>
 {
 const P = window.ThermalPrinter, K = window.TokenKit;
@@ -385,7 +385,7 @@ function printerUI() {
   $('#pconn').textContent = P.connected ? 'Disconnect' : (P.lastName ? `Reconnect ${P.lastName}` : 'Connect');
 }
 let lastStatus = '';
-P.on('status', t => { lastStatus = t; if (!$('#cards').hidden) $('#pstat').textContent = t; });
+P.on('status', t => { lastStatus = t; if (!$('#cards').hidden) $('#pstat').textContent = t; if (typeof printing !== 'undefined' && printing && /hot|cool|battery|Waiting|paper|cover/i.test(t)) { printing.sub = t; caption(printing.name, t); } });
 P.on('connection', printerUI);
 P.on('progress', v => { const p = $('#prog'); p.classList.toggle('show', v > 0 && v < 1); p.querySelector('i').style.width = (v * 100).toFixed(1) + '%'; });
 async function connect() { try { await P.connect({proto: L.proto}); } catch (e) { lastStatus = e.message || 'Could not connect'; $('#pstat').textContent = lastStatus; } printerUI(); }

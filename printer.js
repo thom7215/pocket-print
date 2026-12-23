@@ -36,19 +36,46 @@ window.ThermalPrinter = (() => {
     let isCredit = v.length > 0 && v.length % 2 === 0;
     for (let i = 0; isCredit && i < v.length; i += 2) if (v[i] !== 0x01 && v[i] !== 0x02) isCredit = false;
     if (!isCredit || creditLogs++ < 3) logRx(t.uuid, v);   // keep the log for anything else the printer says
-    if (!isCredit) return;
+    if (!isCredit) { parseStatus(v); return; }
     for (let i = 0; i < v.length; i += 2) {
       if (v[i] === 0x01) { credits += v[i + 1]; creditMode = true; }
       else if (v[i + 1] > 0) payloadLimit = v[i + 1];
     }
   };
+  // Status messages from Phomemo/HPRT-style printers: 1A <code> <value…>
+  const STATUS_LEN = {0x03: 2, 0x04: 2, 0x05: 2, 0x06: 2, 0x07: 4, 0x08: 16, 0x09: 2, 0x0B: 2, 0x0D: 13, 0x0E: 2, 0x0F: 2,
+    0x16: 2, 0x17: 2, 0x1D: 2, 0x20: 2, 0x35: 2, 0x36: 2, 0x3B: 6, 0x60: 2, 0x8F: 2};
+  let hot = false, fault = '', lowBattery = 0;
+  function parseStatus(v) {
+    for (let i = 0; i + 2 < v.length + 1;) {
+      if (v[i] !== 0x1A) { i++; continue; }
+      const op = v[i + 1], val = v[i + 2], len = STATUS_LEN[op];
+      if (!len || i + 1 + len > v.length) return;
+      if (op === 0x03 && (val === 0xA8 || val === 0xA9)) {
+        const was = hot; hot = val === 0xA9;
+        if (hot) emit('status', 'The printer is too hot and paused to cool down. It will carry on by itself.');
+        else if (was) emit('status', 'Printer cooled down. Carrying on…');
+      } else if (op === 0x04 && [0xA1, 0xA2, 0xA3].includes(val)) {
+        lowBattery = {0xA1: 10, 0xA2: 5, 0xA3: 3}[val];
+        emit('status', `Printer battery is low (about ${lowBattery}%). Charge it if prints stop early.`);
+      } else if (op === 0x06 && val === 0x88) fault = 'The printer is out of paper.';
+      else if (op === 0x05 && val === 0x99) fault = 'The printer cover is open.';
+      else if (op === 0x0B && val === 0xB8) fault = 'The print was cancelled on the printer.';
+      else if (op === 0x0F && val !== 0x0C) fault = `The printer reported an error (code ${val.toString(16).toUpperCase()}).`;
+      i += 1 + len;
+    }
+  }
   async function takeCredit() {
+    if (fault) throw new Error(fault);
     if (!creditMode) return;
-    const t0 = Date.now();
+    let t0 = Date.now(), told = false;
     while (credits <= 0) {
       if (!tx) throw new Error('Printer disconnected');
-      if (Date.now() - t0 > 20000) throw new Error('The printer stopped accepting data (no credit for 20 s).');
-      await sleep(5);
+      if (fault) throw new Error(fault);
+      if (hot) t0 = Date.now();                      // cooling down: wait as long as it takes
+      else if (Date.now() - t0 > 3000 && !told) { told = true; emit('status', 'Waiting for the printer…'); }
+      if (Date.now() - t0 > 90000) throw new Error(lowBattery ? `The printer stopped. Its battery is low (about ${lowBattery}%): charge it and try again.` : 'The printer stopped accepting data. Try switching it off and on.');
+      await sleep(10);
     }
     credits--;
   }
@@ -284,7 +311,7 @@ window.ThermalPrinter = (() => {
       } catch (e) {}
     } else if (gen && (pref === 'auto' || pref === 'escpos')) {
       proto = 'escpos'; tx = gen.c;
-      credits = 0; creditMode = false; payloadLimit = 0; rxLog.length = 0; creditLogs = 0;
+      credits = 0; creditMode = false; payloadLimit = 0; rxLog.length = 0; creditLogs = 0; hot = false; fault = ''; lowBattery = 0;
       creditChars = (found.find(f => f.chars.includes(gen.c))?.chars || []).filter(c => c.properties.notify || c.properties.indicate);
       for (const c of creditChars) {
         try { await c.startNotifications(); c.removeEventListener('characteristicvaluechanged', onEscValue); c.addEventListener('characteristicvaluechanged', onEscValue); } catch (e) {}
@@ -367,7 +394,7 @@ window.ThermalPrinter = (() => {
       // ending in one dot, because some printers skip trailing blank rows or ignore feed commands.
       if (proto !== 'cat' && o.feed > 0) canvas = withFeed(canvas, o.feed);
       if (proto === 'lx') await lxPrint(canvas, o);
-      else if (proto === 'escpos') await escposPrint(canvas, o);
+      else if (proto === 'escpos') { fault = ''; await escposPrint(canvas, o); if (fault) throw new Error(fault); }
       else await stream(catJob(canvas, o));
     } finally { busy = false; emit('progress', 0); }
   }
